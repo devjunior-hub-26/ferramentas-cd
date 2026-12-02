@@ -690,6 +690,57 @@ $('#btn-digitar').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------
+// Leitor físico do coletor (gatilho): o coletor "digita" o código bem rápido
+// e termina com Enter/Tab. Funciona junto com a câmera.
+// O separador "|" pode chegar trocado conforme o teclado configurado no
+// coletor; por isso aceita qualquer separador entre os três números.
+// ---------------------------------------------------------------
+let bufferColetor = '';
+let ultimaTecla = 0;
+let timerColetor = null;
+
+function normalizarColetor(texto) {
+  const t = String(texto).trim();
+  if (interpretar(t)) return t;
+  const nums = t.match(/\d+/g);
+  return nums && nums.length === 3 && /^\d+\D+\d+\D+\d+$/.test(t) ? nums.join('|') : t;
+}
+
+function fecharLeituraColetor() {
+  clearTimeout(timerColetor);
+  const texto = bufferColetor;
+  bufferColetor = '';
+  if (texto.replace(/\D/g, '').length < 3) return; // tecla solta, não é etiqueta
+  estado.ultimoTexto = '';
+  aoLer(normalizarColetor(texto));
+  $('#coletor-info').textContent = 'Leitor do coletor: última leitura recebida.';
+}
+
+function teclaColetor(ev) {
+  if (estado.aba !== 'ler' || document.querySelector('dialog[open]')) return;
+  const alvo = ev.target;
+  if (alvo && (alvo.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName))) return;
+  const agora = Date.now();
+  if (agora - ultimaTecla > 300) bufferColetor = ''; // pausa longa: começa outra leitura
+  ultimaTecla = agora;
+  if (ev.key === 'Enter' || ev.key === 'Tab') {
+    if (bufferColetor) { ev.preventDefault(); fecharLeituraColetor(); }
+    return;
+  }
+  if (ev.key.length !== 1) return;
+  bufferColetor += ev.key;
+  // Coletor configurado sem Enter no fim: fecha após um instante sem teclas
+  clearTimeout(timerColetor);
+  timerColetor = setTimeout(() => { if (interpretar(normalizarColetor(bufferColetor))) fecharLeituraColetor(); }, 250);
+}
+document.addEventListener('keydown', teclaColetor);
+// Dentro do sistema, as teclas podem chegar à janela principal: ela repassa para cá
+window.addEventListener('message', (ev) => {
+  if (ev.origin !== location.origin || ev.data?.tipo !== 'tecla') return;
+  teclaColetor({ key: ev.data.key, target: null, preventDefault() {} });
+});
+
+// ---------------------------------------------------------------
 // Inicialização
 // ---------------------------------------------------------------
 window.addEventListener('online', () => { atualizarRede(); sincronizar(); carregarEquipe(); });

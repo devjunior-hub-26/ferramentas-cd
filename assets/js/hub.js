@@ -183,6 +183,20 @@ $('#form-login').addEventListener('submit', async (ev) => {
   }
 });
 
+// Leitor físico de coletores (age como teclado): se o foco estiver no menu ou
+// na barra, as teclas chegariam aqui e não na tela aberta. Repassa para ela.
+document.addEventListener('keydown', (ev) => {
+  const alvo = ev.target;
+  if (!quadro || $('#tela-app').hidden) return;
+  if (alvo && (alvo.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName))) return;
+  if (ev.key.length !== 1) return;
+  quadro.contentWindow?.postMessage({ tipo: 'tecla', key: ev.key }, location.origin);
+  // As próximas teclas (e o Enter do fim) já vão direto para a tela aberta
+  quadro.contentWindow?.focus();
+});
+// Ao abrir uma tela, o foco vai para ela (o gatilho do coletor já funciona)
+document.addEventListener('load', (ev) => { if (ev.target === quadro) quadro.contentWindow?.focus(); }, true);
+
 (async () => {
   if (!configurado()) return mostrar('config');
   const perfil = await usuarioAtual(() => { quadro?.remove(); quadro = null; mostrar('login'); }).catch(() => null);

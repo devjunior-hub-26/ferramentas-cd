@@ -499,13 +499,51 @@ async function fotoOrg() {
 }
 
 // ---------- Chamada ----------
+// Hoje: as marcações são a chamada ao vivo (vão para o servidor na hora).
+// Outro dia (campo Data): trabalha numa cópia daquele dia, que só é gravada
+// ao tocar em "Salvar no histórico"; a chamada de hoje não é mexida.
+let diaAtt = null;   // 'AAAA-MM-DD' de um dia anterior, ou null = hoje
+let fotoAtt = {};    // marcações do dia anterior em edição
+const statusAtt = (c) => (diaAtt ? fotoAtt[c] || null : statusDe(c));
+const contarAtt = (st, lista = colaboradores) => lista.filter((e) => statusAtt(e.Chapa) === st).length;
+const diaBR = (iso) => iso.split('-').reverse().join('/');
+const diaDaChamada = () => diaAtt || hojeISO();
+
+function marcarAtt(chapa, status) {
+  if (!diaAtt) { marcar(chapa, status); return; }
+  if (status) fotoAtt[chapa] = status; else delete fotoAtt[chapa];
+}
+
+/** Férias do mês do dia escolhido entram já marcadas num dia sem registro. */
+function feriasNoDia() {
+  const mes = Number(diaAtt.slice(5, 7)) - 1;
+  colaboradores.forEach((e) => { if (e.FeriasMes === mes && !fotoAtt[e.Chapa]) fotoAtt[e.Chapa] = 'ferias'; });
+}
+
+function trocarDiaAtt(valor) {
+  const hoje = hojeISO();
+  if (!valor || valor > hoje) { valor = hoje; $('#att-data').value = hoje; }
+  diaAtt = valor === hoje ? null : valor;
+  fotoAtt = {};
+  if (diaAtt) {
+    const salvo = historico.find((h) => h.date === diaBR(diaAtt));
+    if (salvo) fotoAtt = { ...salvo.snapshot };
+    Object.keys(fotoAtt).forEach((c) => { if (!fotoAtt[c]) delete fotoAtt[c]; });
+    if (!salvo) feriasNoDia();
+    $('#att-aviso').innerHTML = `Chamada de <b>${diaBR(diaAtt)}</b>${salvo ? ' (já salva: você está editando)' : ''}. `
+      + 'Estas marcações só valem para esse dia e só ficam guardadas ao tocar em <b>Salvar no histórico</b>. A chamada de hoje não muda.';
+  }
+  $('#att-aviso').hidden = !diaAtt;
+  renderChamada();
+}
+
 function renderChamada() {
   const total = colaboradores.length;
-  const pres = contar('presente');
-  const naoMarcados = contar(null);
+  const pres = contarAtt('presente');
+  const naoMarcados = contarAtt(null);
   const pct = total ? Math.round((pres / total) * 100) : 0;
   $('#att-kpis').innerHTML = kpi('Total', total)
-    + Object.keys(STATUS).map((s) => kpi(STATUS[s].plural, contar(s))).join('')
+    + Object.keys(STATUS).map((s) => kpi(STATUS[s].plural, contarAtt(s))).join('')
     + (naoMarcados ? kpi('Não marcados', naoMarcados) : '');
   $('#att-barra').style.width = `${pct}%`;
   $('#att-pct').textContent = `${pct}% presença`;
@@ -515,9 +553,9 @@ function renderChamada() {
     const membros = colaboradores.filter((e) => e.Setor === setor).sort((a, b) => a.Nome.localeCompare(b.Nome));
     if (!membros.length) return '';
     return `<div class="setor-bloco">
-      <h3>${esc(setor)} <span class="selo">${contar('presente', membros)}/${membros.length} presentes</span></h3>
+      <h3>${esc(setor)} <span class="selo">${contarAtt('presente', membros)}/${membros.length} presentes</span></h3>
       <div class="pessoas">${membros.map((e) => {
-    const st = statusDe(e.Chapa);
+    const st = statusAtt(e.Chapa);
     return `<button class="pessoa ${st ? `st-${st}` : ''}" data-acao="ciclo" data-chapa="${e.Chapa}">
           <span class="dados"><b>${esc(e.Nome)}</b><small>${esc(funcao(e))}</small></span>${selo(st)}
         </button>`;
@@ -528,18 +566,22 @@ function renderChamada() {
 
 function marcarTodos(valor) {
   const lista = filtroAtt === 'all' ? colaboradores : colaboradores.filter((e) => e.Setor === filtroAtt);
-  lista.forEach((e) => { marcar(e.Chapa, valor); });
-  if (valor === null) preencherFeriasNaChamada();
-  agendarEnvio();
+  lista.forEach((e) => { marcarAtt(e.Chapa, valor); });
+  if (diaAtt) {
+    if (valor === null) feriasNoDia();
+  } else {
+    if (valor === null) preencherFeriasNaChamada();
+    agendarEnvio();
+  }
   renderChamada();
 }
 
 function abrirExportar() {
-  const ausentes = colaboradores.filter((e) => statusDe(e.Chapa) !== 'presente').sort((a, b) => a.Nome.localeCompare(b.Nome));
+  const ausentes = colaboradores.filter((e) => statusAtt(e.Chapa) !== 'presente').sort((a, b) => a.Nome.localeCompare(b.Nome));
   classificacao = {};
   if (!ausentes.length) { gerarPNGChamada(); return; }
   ausentes.forEach((e) => {
-    const st = statusDe(e.Chapa);
+    const st = statusAtt(e.Chapa);
     classificacao[e.Chapa] = AUSENCIAS.includes(st) ? st : 'falta';
   });
   $('#exportar-lista').innerHTML = ausentes.map((e) => `<div class="ausente">
@@ -557,26 +599,26 @@ function secaoPNG(titulo, lista) {
 
 async function gerarPNGChamada() {
   if (!window.html2canvas) { toast('PNG indisponível sem internet.', 'erro'); return; }
-  const d = new Date();
+  const d = new Date(`${diaDaChamada()}T12:00:00`);
   const total = colaboradores.length;
-  const pres = contar('presente');
+  const pres = contarAtt('presente');
   const pct = total ? Math.round((pres / total) * 100) : 0;
-  const naoMarcados = colaboradores.filter((e) => !statusDe(e.Chapa));
-  const secoes = AUSENCIAS.map((st) => secaoPNG(STATUS[st].plural, colaboradores.filter((e) => statusDe(e.Chapa) === st))).join('');
+  const naoMarcados = colaboradores.filter((e) => !statusAtt(e.Chapa));
+  const secoes = AUSENCIAS.map((st) => secaoPNG(STATUS[st].plural, colaboradores.filter((e) => statusAtt(e.Chapa) === st))).join('');
   const el = $('#print-area');
   el.innerHTML = `<div class="pa-topo"><div><strong>Chamada · Expedição</strong><small>${d.toLocaleDateString('pt-BR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</small></div></div>
     <div class="pa-kpis">
       <div class="pa-kpi"><b>${total}</b><span>Total</span></div>
-      ${Object.keys(STATUS).map((s) => `<div class="pa-kpi"><b>${contar(s)}</b><span>${STATUS[s].plural}</span></div>`).join('')}
+      ${Object.keys(STATUS).map((s) => `<div class="pa-kpi"><b>${contarAtt(s)}</b><span>${STATUS[s].plural}</span></div>`).join('')}
       <div class="pa-kpi"><b>${pct}%</b><span>Presença</span></div>
     </div>
     ${secoes}${secaoPNG('Não marcados', naoMarcados)}
     ${pres === total ? '<div class="pa-ok">Todos presentes!</div>' : ''}
-    <div class="pa-rodape"><span>Quadro da Expedição</span><span>Gerado em ${d.toLocaleString('pt-BR')}</span></div>`;
+    <div class="pa-rodape"><span>Quadro da Expedição</span><span>Gerado em ${new Date().toLocaleString('pt-BR')}</span></div>`;
   el.style.cssText = 'display:block;position:fixed;top:-9999px;left:0;';
   try {
     const tela = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
-    mostrarFoto(tela, `chamada_${hojeArquivo()}.png`, 'Foto da chamada');
+    mostrarFoto(tela, `chamada_${diaDaChamada()}.png`, 'Foto da chamada');
   } catch {
     toast('Erro ao gerar o PNG.', 'erro');
   } finally {
@@ -585,14 +627,17 @@ async function gerarPNGChamada() {
 }
 
 async function salvarHistorico() {
-  const dia = new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const dia = diaBR(diaDaChamada());
   const existe = historico.some((h) => h.date === dia);
-  if (!(await confirmar(existe ? `Já existe um registro para hoje (${dia}). Substituir?` : `Salvar a chamada de ${dia} no histórico?`, existe ? 'Substituir' : 'Salvar'))) return;
+  const qual = diaAtt ? `de ${dia}` : `de hoje (${dia})`;
+  if (!(await confirmar(existe ? `Já existe um registro ${qual}. Substituir?` : `Salvar a chamada ${qual} no histórico?`, existe ? 'Substituir' : 'Salvar'))) return;
   const foto = {};
-  colaboradores.forEach((e) => { foto[e.Chapa] = statusDe(e.Chapa); });
+  colaboradores.forEach((e) => { foto[e.Chapa] = statusAtt(e.Chapa); });
   const salvo = await noServidor('expedicaoSalvarDia', { date: dia, obs: '', snapshot: foto });
   if (!salvo) return;
-  historico = [salvo, ...historico.filter((h) => h.date !== dia)].slice(0, 365);
+  historico = [salvo, ...historico.filter((h) => h.date !== dia)]
+    .sort((a, b) => dataDoDia(b.date) - dataDoDia(a.date)).slice(0, 365);
+  if (diaAtt) $('#att-aviso').innerHTML = $('#att-aviso').innerHTML.replace(/\. Estas/, ' (salva). Estas');
   guardarCopia();
   toast('Chamada salva no histórico.', 'sucesso');
 }
@@ -606,12 +651,13 @@ function dataDoDia(texto) {
 function historicoFiltrado() {
   const de = $('#hist-de').value ? new Date(`${$('#hist-de').value}T00:00:00`) : null;
   const ate = $('#hist-ate').value ? new Date(`${$('#hist-ate').value}T23:59:59`) : null;
+  // Por data (a chamada de um dia anterior pode ter sido salva depois)
   return historico.filter((dia) => {
     const d = dataDoDia(dia.date);
     if (de && d < de) return false;
     if (ate && d > ate) return false;
     return filtroMotivo === 'all' || Object.values(dia.snapshot).includes(filtroMotivo);
-  });
+  }).sort((a, b) => dataDoDia(b.date) - dataDoDia(a.date));
 }
 
 const contarFoto = (foto, st) => Object.values(foto).filter((v) => v === st).length;
@@ -1004,8 +1050,8 @@ const ACOES = {
   exportarRelatorio,
   ciclo: (el) => {
     const c = Number(el.dataset.chapa);
-    marcar(c, ORDEM_STATUS[(ORDEM_STATUS.indexOf(statusDe(c)) + 1) % ORDEM_STATUS.length]);
-    agendarEnvio();
+    marcarAtt(c, ORDEM_STATUS[(ORDEM_STATUS.indexOf(statusAtt(c)) + 1) % ORDEM_STATUS.length]);
+    if (!diaAtt) agendarEnvio();
     renderChamada();
   },
   marcarTodos: () => marcarTodos('presente'),
@@ -1013,8 +1059,8 @@ const ACOES = {
   abrirExportar,
   classificar: (el) => { marcarChip(el); classificacao[el.dataset.chapa] = el.dataset.valor; },
   confirmarExportar: () => {
-    Object.entries(classificacao).forEach(([c, st]) => { marcar(c, st); });
-    agendarEnvio();
+    Object.entries(classificacao).forEach(([c, st]) => { marcarAtt(c, st); });
+    if (!diaAtt) agendarEnvio();
     renderChamada();
     $('#dlg-exportar').close();
     gerarPNGChamada();
@@ -1059,6 +1105,7 @@ $('#cfg-corpo').addEventListener('change', (ev) => { if (ev.target.matches('.sel
 const aoMudar = {
   '#f-org-setor': (v) => { filtroOrg = v; renderOrg(); },
   '#f-att-setor': (v) => { filtroAtt = v; renderChamada(); },
+  '#att-data': (v) => trocarDiaAtt(v),
   '#f-hist-motivo': (v) => { filtroMotivo = v; renderHistorico(); },
   '#f-hist-periodo': (v) => {
     const dias = Number(v);
@@ -1079,6 +1126,8 @@ const aoMudar = {
   '#f-cfg-equipe': renderHierarquia,
 };
 Object.entries(aoMudar).forEach(([id, fn]) => $(id).addEventListener('change', (ev) => fn(ev.target.value)));
+$('#att-data').value = hojeISO();
+$('#att-data').max = hojeISO();
 
 // ---------- Início ----------
 const TELAS = { org: renderOrg, att: renderChamada, hist: renderHistorico, ferias: renderFerias, cfg: renderHierarquia };
