@@ -53,3 +53,15 @@
 
 .problema { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--borda); }
 .problema:last-child { border-bottom: none; }
+
+/* Escolha entre câmera e bipador */
+.modo-leitura { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; max-width: 480px; margin: 0 auto 12px; padding: 4px; border-radius: 999px; background: var(--branco); box-shadow: var(--sombra); }
+.modo-leitura[hidden] { display: none; }
+.modo-leitura button { min-height: 44px; border: 0; border-radius: 999px; background: transparent; color: var(--cor-forte); font: inherit; font-weight: 700; cursor: pointer; }
+.modo-leitura button[aria-pressed="true"] { background: var(--cor); color: var(--branco); }
+.bipador { max-width: 480px; margin: 0 auto 12px; padding: 18px 16px; border: 2px dashed var(--borda); border-radius: var(--raio); background: var(--branco); text-align: center; }
+.bipador.pronto { border: 2px solid var(--sucesso); }
+.bipador label { display: block; font-weight: 800; margin-bottom: 8px; }
+.bipador input { width: 100%; min-height: 48px; border: 1px solid var(--borda); border-radius: 12px; text-align: center; font-size: 1.1rem; margin-bottom: 8px; }
+.bipador.pronto input::placeholder { color: transparent; }
+.acoes-leitura.uma { grid-template-columns: 1fr; }

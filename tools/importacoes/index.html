@@ -72,12 +72,13 @@
 
       <h2 class="imp-grupo">Conferência</h2>
       <div class="aviso erro" id="aviso" role="status" hidden></div>
-      <div id="app"><p class="carregando-painel">Carregando…</p></div>
+      <div id="app"></div>
     </div>
   </main>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script>if (!/aba=importar/.test(location.hash)) history.replaceState(null, "", "#aba=importar");</script>
   <script src="../conferencia/painel.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script type="module" src="../../assets/js/pwa.js"></script>
   <script type="module" src="app.js"></script>
 </body>

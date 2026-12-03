@@ -87,6 +87,10 @@ function dBR(s){ if(!s) return "—"; return pData(s).toLocaleDateString("pt-BR"
 var MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
 function competenciaDe(iso){ var m=String(iso||"").match(/^(\d{4})-(\d{2})/); return m ? m[1]+"-"+m[2] : ""; }
 function compAtual(){ return S.config.competencia || competenciaDe(S.config.inicio) || ""; }
+/* Mês a que pertencem os pontos do painel. Mudar o período à mão não muda os pontos. */
+function mesDosPontos(){ return S.config.compPontos || compAtual(); }
+function limitesDoMes(comp){ var a=+comp.slice(0,4), m=+comp.slice(5,7);
+  return {inicio:comp+"-01", fim:comp+"-"+String(new Date(a,m,0).getDate()).padStart(2,"0")}; }
 function nomeMes(comp){ var m=String(comp||"").match(/^(\d{4})-(\d{2})/); if(!m) return "—";
   return MESES[(+m[2])-1].charAt(0).toUpperCase()+MESES[(+m[2])-1].slice(1)+" de "+m[1]; }
 function diasUteis(a,b,sab){
@@ -359,30 +363,34 @@ function abaConferentes(){
 /* Um campo para cada relatório; a prévia aparece logo abaixo do campo usado */
 var TIPOS_IMPORT = {
   pontuacao: {titulo:"Pontuação da conferência (8173)", colunas:"MATRICULA, NOME, PONTOS, NUMERO e NUMERO2",
-    destino:"Do mês em apuração atualiza o painel; de outro mês vai para o Histórico de pontuação."},
+    destino:"Ao entrar um mês novo, o mês anterior é guardado no Histórico de pontuação."},
   qualidade: {titulo:"Ocorrências da conferência (8630)", colunas:"NUMOS, TEVE_OCORRENCIA e QTD_OCORRENCIAS",
     destino:"Alimenta a tela Qualidade."},
   tempos:    {titulo:"Tempos de conferência (8635)", colunas:"CONFERENTE, NUMOS, INICIO e FIM",
     destino:"Alimenta a tela Tempos."}
 };
 function abaImportacoes(){
-  var q=qualDaComp(), h="";
-  var ultima = {
-    pontuacao: S.config.ultimaImportacao ? dBR(S.config.ultimaImportacao)+(S.config.arquivo?' · '+esc(S.config.arquivo):'') : 'nunca importada',
-    qualidade: q ? dBR(q.importadoEm)+' · '+esc(nomeMes(q.competencia)) : 'nunca importada',
-    tempos: S.tempos ? dBR(S.tempos.importadoEm)+' · '+inte(S.tempos.regs.length)+' O.S.' : 'nunca importado'
-  };
+  var h="", ultima=ultimasImportacoes();
   Object.keys(TIPOS_IMPORT).forEach(function(k){
     var t=TIPOS_IMPORT[k];
     h += '<div class="cartao imp-cartao"><h2>'+t.titulo+'</h2>'+
       '<p class="suave">Arquivo .xls, .xlsx ou .csv com as colunas '+t.colunas+'. '+t.destino+'</p>'+
       '<div class="campo"><label for="imp-'+k+'">Arquivo</label>'+
       '<input type="file" id="imp-'+k+'" accept=".xls,.xlsx,.csv" data-act="arquivo" data-tipo="'+k+'"></div>'+
-      '<p class="suave" style="margin:0;font-size:.82rem">Última importação: '+ultima[k]+'</p>'+
+      '<p class="suave" style="margin:0;font-size:.82rem">Última importação: <span id="ult-'+k+'">'+ultima[k]+'</span></p>'+
       (S.msg && S.msgTipo===k ? '<div class="aviso '+(S.msg.tipo==="ok"?"sucesso":S.msg.tipo==="atencao"?"alerta":(S.msg.tipo||"sucesso"))+' mt">'+esc(S.msg.texto||S.msg)+'</div>':'')+
       '</div>'+previaSo(k);
   });
   return h;
+}
+function ultimasImportacoes(){
+  if(!S.carregado) return {pontuacao:"…", qualidade:"…", tempos:"…"};
+  var q=qualDaComp();
+  return {
+    pontuacao: S.config.ultimaImportacao ? dBR(S.config.ultimaImportacao)+(S.config.arquivo?' · '+esc(S.config.arquivo):'') : 'nunca importada',
+    qualidade: q ? dBR(q.importadoEm)+' · '+esc(nomeMes(q.competencia)) : 'nunca importada',
+    tempos: S.tempos ? dBR(S.tempos.importadoEm)+' · '+inte(S.tempos.regs.length)+' O.S.' : 'nunca importado'
+  };
 }
 function previaSo(tipo){
   var a=S.previaTempo, b=S.previaQual, c=S.previa;
@@ -445,25 +453,36 @@ function blocoImportar(){
       '<p class="ajuda">'+esc(p.arquivo)+' · '+p.linhas.length+' linhas'+
       (p.inicio?' · período '+dBR(p.inicio)+' a '+dBR(p.fim):'')+'</p>';
 
-    /* aviso de competência / mês */
+    /* mês do arquivo: vem das datas; sem datas, a pessoa escolhe */
+    var atualP=mesDosPontos();
+    h += '<label class="campo" style="max-width:340px"><span>Mês deste arquivo</span><select data-act="mesImport">'+
+      (p.competencia?'':'<option value="">Escolha o mês…</option>')+
+      mesesParaEscolher(p.competencia).map(function(k){
+        return '<option value="'+k+'"'+(k===p.competencia?" selected":"")+'>'+esc(nomeMes(k))+'</option>'; }).join("")+
+      '</select></label>';
+    if(!p.competencia){
+      h += '<div class="aviso atencao">O arquivo não traz as datas do período. Escolha o mês para continuar.</div>'+
+        '<button class="btn" data-act="cancelar">Cancelar</button></div>';
+      return h;
+    }
     if(p.mesmoMes){
-      h += '<div class="aviso ok">Arquivo da mesma competência (<b>'+esc(nomeMes(p.competencia))+
-        '</b>). Por padrão, a pontuação é <b>somada</b> ao total já registrado no mês.</div>';
+      h += '<div class="aviso ok">Mesmo mês que já está no painel (<b>'+esc(nomeMes(p.competencia))+
+        '</b>). Escolha se os pontos do arquivo somam ou substituem os atuais.</div>';
+    } else if(p.modo==="reiniciar"){
+      h += '<div class="aviso ok">O painel passa para <b>'+esc(nomeMes(p.competencia))+'</b>. '+
+        (temPontos() ? '<b>'+esc(nomeMes(atualP))+'</b> é guardado antes no <b>Histórico de pontuação</b>, sem perder nada.' : '')+'</div>';
     } else {
-      h += '<div class="aviso atencao">Arquivo de <b>'+esc(nomeMes(p.competencia))+
-        '</b>, diferente da competência do painel (<b>'+esc(nomeMes(compAtual()))+
-        '</b>). Por padrão vai <b>apenas para o histórico</b>, sem alterar o painel. '+
-        'Escolha "Virar o mês" só quando for realmente iniciar essa apuração.</div>';
+      h += '<div class="aviso ok"><b>'+esc(nomeMes(p.competencia))+'</b> vai para o <b>Histórico de pontuação</b>. '+
+        'O painel continua em '+esc(nomeMes(atualP))+'.</div>';
     }
 
     /* seletor de modo */
-    h += '<label class="campo" style="max-width:340px"><span>O que fazer com a pontuação do arquivo</span>'+
-      '<select data-act="modoImport">'+
-        '<option value="historico"'+(p.modo==="historico"?" selected":"")+'>Guardar apenas no histórico (não altera o painel)</option>'+
-        '<option value="somar"'+(p.modo==="somar"?" selected":"")+'>Somar ao total já registrado no mês</option>'+
-        '<option value="substituir"'+(p.modo==="substituir"?" selected":"")+'>Substituir pelo total do arquivo (corrigir mês)</option>'+
-        '<option value="reiniciar"'+(p.modo==="reiniciar"?" selected":"")+'>Virar o mês (passa a apurar esta competência)</option>'+
-      '</select></label>';
+    var modos = p.mesmoMes
+      ? [["somar","Somar ao total já registrado no mês"],["substituir","Substituir pelo total do arquivo"]]
+      : [["reiniciar","Abrir este mês no painel e guardar o anterior no histórico"],["historico","Guardar só no histórico (não altera o painel)"]];
+    h += '<label class="campo" style="max-width:460px"><span>O que fazer com a pontuação do arquivo</span>'+
+      '<select data-act="modoImport">'+modos.map(function(m){
+        return '<option value="'+m[0]+'"'+(p.modo===m[0]?" selected":"")+'>'+m[1]+'</option>'; }).join("")+'</select></label>';
 
     p.linhas.forEach(function(l){
       var r=previewLinha(l,p.modo);
@@ -503,7 +522,7 @@ function blocoImportar(){
         '<input type="checkbox" data-act="zerarErrosImp"'+(p.zerarErros?" checked":"")+' style="width:16px;height:16px">'+
         'Zerar também os erros registrados (recomeço do mês)</label>';
     }
-    if(p.inicio && p.modo!=="historico"){
+    if(p.inicio && p.mesmoMes){
       h += '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:4px">'+
         '<input type="checkbox" data-act="usarDatas"'+(S.usarDatas?" checked":"")+' style="width:16px;height:16px">'+
         'Usar o período do arquivo ('+dBR(p.inicio)+' a '+dBR(p.fim)+')</label>';
@@ -1933,12 +1952,12 @@ function conferentesHistorico(){
 function abaHistorico(){
   var comps=Object.keys(S.historico||{}).sort().reverse();
   var h='<div class="card"><h2 class="disp">Histórico de pontuação</h2>'+
-    '<p class="ajuda">Meses já encerrados, guardados a partir do mesmo relatório de pontuação (8173) importado na '+
-    'aba Configuração. O histórico <b>não altera o painel</b>: o painel e a apuração mostram apenas '+
+    '<p class="ajuda">Meses já encerrados. Quando a pontuação de um mês novo (8173) é importada na tela Importações, '+
+    'o mês anterior fica guardado aqui. O histórico <b>não altera o painel</b>: o painel e a apuração mostram apenas '+
     esc(nomeMes(compAtual()))+'.</p>';
   if(!comps.length){
-    h += '<div class="aviso neutro">Nenhum mês no histórico ainda. Ao importar um arquivo de pontuação de outro mês, '+
-      'o painel oferece a opção <b>"Guardar apenas no histórico"</b>.</div></div>';
+    h += '<div class="aviso neutro">Nenhum mês no histórico ainda. Ao importar a pontuação de um mês novo, '+
+      'o mês anterior é guardado aqui sozinho.</div></div>';
     return h;
   }
   h += '</div>';
@@ -2077,16 +2096,17 @@ function abaHistorico(){
     '<th class="n">Faixa no mês</th><th class="n">Prêmio</th></tr></thead><tbody>';
   var totP=0, totV=0;
   itens.forEach(function(i,idx){
-    var f=faixaDe(i.pontos), v=i.pontos*f.valor; totP+=i.pontos; totV+=v;
+    var f=faixaDe(i.pontos), v=typeof i.valor==="number"?i.valor:i.pontos*f.valor; totP+=i.pontos; totV+=v;
     h += '<tr><td class="num" style="color:var(--suave)">'+(idx+1)+'</td>'+
-      '<td><b>'+esc(i.nome)+'</b>'+(i.matricula&&i.matricula!=="—"?'<div style="font-size:11px;color:var(--suave)">'+esc(i.matricula)+'</div>':'')+'</td>'+
+      '<td><b>'+esc(i.nome)+'</b>'+(i.matricula&&i.matricula!=="—"?'<div style="font-size:11px;color:var(--suave)">'+esc(i.matricula)+'</div>':'')+
+      (i.erros||i.sobras||i.cargas?'<div style="font-size:11px;color:var(--suave)">'+inte(i.erros)+' erro(s) · '+inte(i.sobras)+' sobra(s) · '+inte(i.cargas)+' carga(s)</div>':'')+'</td>'+
       '<td class="n"><b>'+inte(i.pontos)+'</b></td><td class="n">'+inte(i.os||0)+'</td><td class="n">'+inte(i.un||0)+'</td>'+
       '<td class="n" style="font-size:11px">'+esc(f.label)+'<br>R$ '+dec(f.valor,2)+'</td>'+
       '<td class="n">'+brl(v)+'</td></tr>';
   });
   h += '<tr style="background:#F8FAFC"><td></td><td><b>Total</b></td><td class="n"><b>'+inte(totP)+'</b></td>'+
     '<td></td><td></td><td></td><td class="n"><b>'+brl(totV)+'</b></td></tr></tbody></table></div>'+
-    '<p class="ajuda" style="margin-top:10px">Os valores usam a tabela de faixas atual, para comparação direta com o mês corrente.</p></div>';
+    '<p class="ajuda" style="margin-top:10px">Meses fechados pelo painel mostram o prêmio como ficou no fechamento. Meses importados direto para o histórico usam a tabela de faixas atual.</p></div>';
   return h;
 }
 
@@ -2363,19 +2383,45 @@ function processarDados(dados,nomeArq){
 
   var fileInicio = kD1 ? paraISO(dados[0][kD1]) : "";
   var fileFim    = kD2 ? paraISO(dados[0][kD2]) : "";
-  var fileComp   = competenciaDe(fileInicio) || competenciaDe(fileFim) || compAtual();
-  var mesmoMes   = fileComp === compAtual();
+  var fileComp   = competenciaDe(fileInicio) || competenciaDe(fileFim);
 
   S.previa = {
     linhas: linhasPrev, arquivo: nomeArq,
     inicio: fileInicio, fim: fileFim,
-    competencia: fileComp, mesmoMes: mesmoMes,
-    modo: mesmoMes ? "somar" : "historico",   /* mesmo mês soma; outro mês vai p/ histórico */
-    zerarErros: !mesmoMes,                     /* se virar o mês, zera erros por padrão */
     ausentes: S.conferentes.filter(function(c){ return c.ativo && !vistos[c.id]; })
   };
+  definirMesImport(fileComp);
   S.msg=null;
   render();
+}
+/* Mês novo abre no painel (o anterior vai para o histórico); mês antigo vai só para o histórico */
+function definirMesImport(comp){
+  var p=S.previa, atual=mesDosPontos();
+  p.competencia=comp;
+  p.mesmoMes = !!comp && comp===atual;
+  p.modo = p.mesmoMes ? "somar" : (comp>atual || !temPontos() ? "reiniciar" : "historico");
+  p.zerarErros = !p.mesmoMes;
+}
+function temPontos(){ return S.conferentes.some(function(c){ return (Number(c.pontos)||0)>0 || qtdErros(c) || qtdSobras(c) || qtdCargas(c); }); }
+/* Últimos 14 meses e o próximo, mais o mês que veio no arquivo */
+function mesesParaEscolher(incluir){
+  var l=[], d=new Date();
+  for(var i=1;i>-14;i--){ var x=new Date(d.getFullYear(), d.getMonth()+i, 1); l.push(x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")); }
+  if(incluir && l.indexOf(incluir)<0) l.push(incluir);
+  return l.sort().reverse();
+}
+/* Guarda no histórico o mês que está no painel, como ele fechou */
+function arquivarMesDoPainel(){
+  if(!temPontos()) return false;
+  var ctx=contexto(), comp=mesDosPontos(), lim=limitesDoMes(comp);
+  var noMes=competenciaDe(S.config.inicio)===comp;
+  arquivarNoHistorico(comp, S.config.arquivo||"",
+    S.conferentes.filter(function(c){ return c.ativo || c.pontos>0; }).map(function(c){
+      var l=calcular(c,ctx);
+      return {matricula:c.matricula, nome:c.nome, pontos:l.pontos, os:c.os, un:c.un,
+        erros:l.qtdErros, sobras:l.qtdSobras, cargas:l.cargas, valor:Math.round(l.valorFinal*100)/100};
+    }), noMes?S.config.inicio:lim.inicio, noMes?S.config.fim:lim.fim);
+  return true;
 }
 /* ---------- Relatório 8630: ocorrências por O.S. ---------- */
 function processarQualidade(dados, nomeArq, achar){
@@ -2479,28 +2525,30 @@ function arquivarNoHistorico(comp, arquivo, itens, ini, fim){
     importadoEm:hojeISO(), itens:itens };
 }
 function gravarImportacao(){
-  var p=S.previa; if(!p) return;
+  var p=S.previa; if(!p || !p.competencia) return;
   var modo=p.modo, porId={};
   p.linhas.forEach(function(l){ if(l.id) porId[l.id]=l; });
 
   /* HISTÓRICO: guarda o mês e não encosta no painel */
   if(modo==="historico"){
-    arquivarNoHistorico(p.competencia, p.arquivo,
-      p.linhas.map(function(l){ return {matricula:l.matricula, nome:l.nome, pontos:l.fpts, os:l.os, un:l.un}; }),
-      p.inicio, p.fim);
+    /* mês que já estava guardado: atualiza os pontos e mantém erros, cargas e quem não veio no arquivo */
+    var ctxH=contexto(), antigos=((S.historico||{})[p.competencia]||{}).itens||[];
+    var itensH=p.linhas.map(function(l){
+      var i={matricula:l.matricula, nome:l.nome, pontos:l.fpts, os:l.os, un:l.un}, a=acharPessoa(antigos, l.matricula, l.nome);
+      if(!a || typeof a.valor!=="number") return i;
+      var r=calcular({pontos:l.fpts, erros:a.erros, sobras:a.sobras, cargas:a.cargas}, ctxH);
+      return Object.assign(i,{pontos:r.pontos, erros:r.qtdErros, sobras:r.qtdSobras, cargas:r.cargas, valor:Math.round(r.valorFinal*100)/100});
+    });
+    antigos.forEach(function(a){ if(!acharPessoa(itensH, a.matricula, a.nome)) itensH.push(a); });
+    arquivarNoHistorico(p.competencia, p.arquivo, itensH, p.inicio, p.fim);
     S.msg={tipo:"ok",texto:nomeMes(p.competencia)+" guardado no histórico ("+p.linhas.length+
-      " conferentes). O painel continua em "+nomeMes(compAtual())+", sem alteração."};
+      " conferentes). O painel continua em "+nomeMes(mesDosPontos())+", sem alteração."};
     S.previa=null; salvar(); render(); return;
   }
 
   if(modo==="reiniciar"){
-    /* antes de virar o mês, arquiva o mês que está fechando */
-    var compAnt=compAtual();
-    if(compAnt && compAnt!==p.competencia){
-      arquivarNoHistorico(compAnt, S.config.arquivo||"", S.conferentes.filter(function(c){return c.ativo;})
-        .map(function(c){ return {matricula:c.matricula, nome:c.nome, pontos:c.pontos, os:c.os, un:c.un}; }),
-        S.config.inicio, S.config.fim);
-    }
+    /* antes de abrir o mês novo, guarda no histórico o que está no painel */
+    var antes=mesDosPontos(), guardou=arquivarMesDoPainel();
     /* novo mês: todo mundo começa do zero; quem veio no arquivo recebe os pontos do arquivo */
     S.conferentes = S.conferentes.map(function(c){
       var n=porId[c.id];
@@ -2511,7 +2559,10 @@ function gravarImportacao(){
         matricula:(c.matricula && c.matricula!=="—")?c.matricula:n.matricula});
       return base;
     });
-    S.config.competencia = p.competencia || compAtual();
+    var lim=limitesDoMes(p.competencia);
+    S.config.competencia = p.competencia;
+    S.config.inicio = p.inicio || lim.inicio;
+    S.config.fim = p.fim || lim.fim;
   } else {
     /* mesmo mês: somar ao total ou substituir os que vieram no arquivo */
     S.conferentes = S.conferentes.map(function(c){
@@ -2526,12 +2577,15 @@ function gravarImportacao(){
   var novos = p.linhas.filter(function(l){ return !l.id; });
   S.config.ultimaImportacao=new Date().toISOString().slice(0,10);
   S.config.arquivo=p.arquivo;
-  if(S.usarDatas && p.inicio) S.config.inicio=p.inicio;
-  if(S.usarDatas && p.fim) S.config.fim=p.fim;
-  if(S.usarDatas && p.competencia) S.config.competencia=p.competencia;
+  S.config.compPontos=p.competencia;
+  if(p.mesmoMes && S.usarDatas && p.inicio){
+    S.config.inicio=p.inicio;
+    if(p.fim) S.config.fim=p.fim;
+    S.config.competencia=p.competencia;
+  }
 
   var qtdAtu = p.linhas.filter(function(l){return l.id;}).length;
-  var acao = modo==="reiniciar" ? ("Novo mês ("+nomeMes(p.competencia)+"): pontuação reiniciada")
+  var acao = modo==="reiniciar" ? (nomeMes(p.competencia)+" aberto no painel"+(guardou?"; "+nomeMes(antes)+" guardado no histórico":""))
            : modo==="somar" ? "Pontuação somada ao mês" : "Pontuação substituída";
   S.msg={tipo:"ok",texto:acao+" — "+qtdAtu+" conferentes"+
     (novos.length ? " ("+novos.length+" fora de Colaboradores ficaram de fora)" : "")+
@@ -2668,7 +2722,21 @@ window.iniciarPainel = function(dados){
   S.tempos = (dados && dados.tempos) || null;
   if(S.tempos){ S.tFiltroIni=S.tempos.inicio; S.tFiltroFim=S.tempos.fim; }
   S.config.hoje = hojeISO();   /* sempre a data do sistema */
+  S.carregado=true;
+  var f=S.arquivoEspera; S.arquivoEspera=null;
+  if(f){ lerArquivo(f); return; }
+  if(S.aba==="importar" && document.getElementById("ult-pontuacao")){
+    /* os campos já estão na tela: só completa as datas, sem redesenhar */
+    var u=ultimasImportacoes();
+    Object.keys(u).forEach(function(k){ document.getElementById("ult-"+k).innerHTML=u[k]; });
+    return;
+  }
   render();
+};
+/* Sem conexão: Importações mantém os campos; as outras telas mostram só o aviso */
+window.painelSemDados = function(){
+  if(S.aba!=="importar"){ document.getElementById("app").innerHTML=""; return; }
+  if(S.arquivoEspera){ S.arquivoEspera=null; S.msg={tipo:"erro",texto:"Sem conexão com o servidor. Escolha o arquivo de novo quando o sinal voltar."}; render(); }
 };
 
 document.addEventListener("click", function(e){
@@ -2764,7 +2832,8 @@ document.addEventListener("click", function(e){
   }
   else if(act==="restaurar"){
     if(confirm("Voltar as regras, o período e as faixas para o padrão? A equipe e os lançamentos são mantidos.")){
-      S.config=cfgPadrao(); salvar(); render();
+      var mesPontos=mesDosPontos();
+      S.config=cfgPadrao(); S.config.compPontos=mesPontos; salvar(); render();
     }
   }
 });
@@ -2780,7 +2849,9 @@ document.addEventListener("change", function(e){
   }
   else if(act==="ativo"){ var a=acharConf(al.getAttribute("data-id")); if(a){ a.ativo=al.checked; salvar(); render(); } }
   else if(act==="metaPadrao"){ S.config.metaPadrao=Number(al.value)||0; salvar(); render(); }
-  else if(act==="cfg"){ var campo=al.getAttribute("data-campo"); S.config[campo]=al.value;
+  else if(act==="cfg"){ var campo=al.getAttribute("data-campo");
+    S.config.compPontos=mesDosPontos();   /* os pontos continuam sendo do mês deles */
+    S.config[campo]=al.value;
     if(campo==="inicio" && competenciaDe(al.value)) S.config.competencia=competenciaDe(al.value);
     salvar(); render(); }
   else if(act==="sabado"){ S.config.sabadoUtil=al.checked; salvar(); render(); }
@@ -2819,11 +2890,19 @@ document.addEventListener("change", function(e){
   else if(act==="modoImport"){ if(S.previa){ S.previa.modo=al.value;
     if(al.value!=="reiniciar") S.previa.zerarErros=false;
     else S.previa.zerarErros=!S.previa.mesmoMes; render(); } }
+  else if(act==="mesImport"){ if(S.previa){ definirMesImport(al.value); render(); } }
   else if(act==="zerarErrosImp"){ if(S.previa){ S.previa.zerarErros=al.checked; } }
   else if(act==="arquivo"){
     S.importEsperado = al.getAttribute("data-tipo") || null;
     S.msgTipo = S.importEsperado;
-    if(al.files && al.files[0]) lerArquivo(al.files[0]);
+    if(!al.files || !al.files[0]) return;
+    if(S.carregado) return lerArquivo(al.files[0]);
+    /* ainda buscando a equipe: guarda o arquivo e continua sozinho */
+    S.arquivoEspera=al.files[0];
+    S.msg={tipo:"info",texto:"Preparando "+al.files[0].name+"…"}; render();
+    if(window.carregarPainel) window.carregarPainel();
   }
 });
 
+/* Importações não depende dos dados para mostrar os campos: aparecem na hora */
+if(abaDoEndereco()==="importar"){ S.aba="importar"; render(); }

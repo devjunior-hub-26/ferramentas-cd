@@ -52,9 +52,9 @@ function equipeEmCache() {
 }
 
 /** Equipe atual e equipes lideradas, numa chamada só. */
-async function carregarEquipe() {
+async function carregarEquipe(novo = true) {
   try {
-    const r = await comLimite(api('minhaEquipe'));
+    const r = await comLimite(api('minhaEquipe', {}, { novo }));
     estado.equipe = r.equipe;
     localStorage.setItem(CH_EQUIPE, JSON.stringify(estado.equipe));
     renderLideradas(r.lideradas);
@@ -70,10 +70,8 @@ function renderEquipe() {
   $('#faixa-equipe').hidden = !eq;
   $('#faixa-nome').textContent = eq?.nome || '';
   $('#bloqueio').hidden = !!eq;
-  $('#leitor-wrap').hidden = !eq;
   $('#btn-digitar').disabled = !eq;
-  if (eq && estado.aba === 'ler') iniciarCamera();
-  if (!eq) pararCamera();
+  renderModo();
 }
 
 // ---------------------------------------------------------------
@@ -81,15 +79,35 @@ function renderEquipe() {
 // ---------------------------------------------------------------
 let leitor = null;
 let lendo = false;
-let iniciando = false;
+let ajustando = false;
 let lanternaLigada = false;
 let wakeLock = null;
 
-async function iniciarCamera() {
-  if (lendo || iniciando || !estado.equipe || document.hidden) return;
-  iniciando = true;
+// Como lançar neste aparelho: 'camera' ou 'bipador' (leitor físico do coletor).
+// No modo bipador a câmera fica desligada, porque ela prende o sensor do coletor.
+const CH_MODO = 'carreg-modo-leitura';
+let modo = 'camera';
+try { if (localStorage.getItem(CH_MODO) === 'bipador') modo = 'bipador'; } catch { /* sem storage */ }
+
+const querCamera = () => modo === 'camera' && !!estado.equipe && estado.aba === 'ler' && !document.hidden;
+
+/** Liga ou desliga a câmera conforme a situação atual, uma troca por vez. */
+async function ajustarCamera() {
+  if (ajustando) return;
+  ajustando = true;
+  try {
+    while (querCamera() !== lendo) {
+      if (!lendo) { if (!(await ligarCamera())) break; } else await desligarCamera();
+    }
+  } finally {
+    ajustando = false;
+  }
+}
+
+async function ligarCamera() {
   const msg = $('#leitor-msg');
   msg.hidden = false;
+  msg.onclick = null;
   msg.textContent = 'Iniciando câmera...';
   try {
     leitor ??= new Html5Qrcode('leitor', { verbose: false, formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE] });
@@ -108,24 +126,51 @@ async function iniciarCamera() {
     const caps = leitor.getRunningTrackCapabilities?.() || {};
     $('#btn-lanterna').disabled = !caps.torch;
     manterTelaLigada();
+    return true;
   } catch (e) {
     msg.innerHTML = `Não foi possível abrir a câmera.<br><small>Permita o uso da câmera nas configurações do navegador e toque aqui para tentar de novo.</small>`;
-    msg.onclick = () => { msg.onclick = null; iniciarCamera(); };
+    msg.onclick = () => { msg.onclick = null; ajustarCamera(); };
     console.warn(e);
-  } finally {
-    iniciando = false;
+    return false;
   }
 }
 
-async function pararCamera() {
-  if (leitor && lendo) {
-    try { await leitor.stop(); } catch { /* já parado */ }
-  }
+async function desligarCamera() {
+  try { await leitor.stop(); leitor.clear(); } catch { /* já parada */ }
+  // Garante que o aparelho solte a câmera, mesmo se a parada acima falhar
+  document.querySelectorAll('#leitor video').forEach((v) => v.srcObject?.getTracks().forEach((t) => t.stop()));
+  leitor = null;
   lendo = false;
   lanternaLigada = false;
+  $('#btn-lanterna').disabled = true;
   wakeLock?.release().catch(() => {});
   wakeLock = null;
 }
+
+/** Mostra a câmera ou o campo do bipador, conforme a escolha. */
+function renderModo() {
+  const bipador = modo === 'bipador';
+  document.querySelectorAll('#modo-leitura button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.modo === modo)));
+  $('#modo-leitura').hidden = !estado.equipe;
+  $('#leitor-wrap').hidden = !estado.equipe || bipador;
+  $('#bipador').hidden = !estado.equipe || !bipador;
+  $('#btn-lanterna').hidden = bipador;
+  $('.acoes-leitura').classList.toggle('uma', bipador);
+  // Antes da primeira leitura, a orientação acompanha a escolha
+  if ($('#resultado').className === 'resultado') {
+    $('#resultado .r-titulo').textContent = bipador ? 'Aperte o gatilho para ler a etiqueta' : 'Aponte a câmera para o QR Code';
+  }
+  ajustarCamera();
+  focarBipador();
+}
+
+$('#modo-leitura').addEventListener('click', (ev) => {
+  const novo = ev.target.closest('[data-modo]')?.dataset.modo;
+  if (!novo || novo === modo) return;
+  modo = novo;
+  try { localStorage.setItem(CH_MODO, modo); } catch { /* sem storage */ }
+  renderModo();
+});
 
 async function manterTelaLigada() {
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* não suportado */ }
@@ -532,10 +577,10 @@ async function sincronizar() {
 // ---------------------------------------------------------------
 // Leituras do dia da equipe (o que um lança aparece para todos)
 // ---------------------------------------------------------------
-async function carregarHistorico() {
+async function carregarHistorico(novo = false) {
   const dia = hojeISO();
   try {
-    estado.historico = await comLimite(api('minhasLeituras', { ini: inicioDoDia(dia), fim: inicioDoDiaSeguinte(dia) }));
+    estado.historico = await comLimite(api('minhasLeituras', { ini: inicioDoDia(dia), fim: inicioDoDiaSeguinte(dia) }, { novo }));
     salvarHistorico();
   } catch {
     try {
@@ -690,14 +735,16 @@ $('#btn-digitar').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------
-// Leitor físico do coletor (gatilho): o coletor "digita" o código bem rápido
-// e termina com Enter/Tab. Funciona junto com a câmera.
+// Bipador (leitor físico do coletor): "digita" o código bem rápido e costuma
+// terminar com Enter ou Tab. No modo bipador quem recebe é o campo #campo-bipador,
+// sempre com o foco: alguns coletores só escrevem dentro de um campo, sem teclas.
 // O separador "|" pode chegar trocado conforme o teclado configurado no
 // coletor; por isso aceita qualquer separador entre os três números.
 // ---------------------------------------------------------------
 let bufferColetor = '';
 let ultimaTecla = 0;
 let timerColetor = null;
+const campoBipador = $('#campo-bipador');
 
 function normalizarColetor(texto) {
   const t = String(texto).trim();
@@ -706,14 +753,53 @@ function normalizarColetor(texto) {
   return nums && nums.length === 3 && /^\d+\D+\d+\D+\d+$/.test(t) ? nums.join('|') : t;
 }
 
+function receberBipe(texto) {
+  if (texto.replace(/\D/g, '').length < 3) return; // tecla solta, não é etiqueta
+  estado.ultimoTexto = '';
+  aoLer(normalizarColetor(texto));
+  $('#coletor-info').textContent = `Último código recebido às ${hora(new Date().toISOString())}.`;
+}
+
+// ---------- Campo do modo bipador ----------
+function focarBipador() {
+  if (modo !== 'bipador' || $('#bipador').hidden || estado.aba !== 'ler' || document.querySelector('dialog[open]')) return;
+  campoBipador.focus({ preventScroll: true });
+}
+
+function fecharCampo() {
+  clearTimeout(timerColetor);
+  const texto = campoBipador.value;
+  campoBipador.value = '';
+  if (texto) receberBipe(texto);
+}
+
+function aoEscreverNoCampo() {
+  clearTimeout(timerColetor);
+  if (/[\r\n\t]/.test(campoBipador.value)) return fecharCampo();
+  // Sem Enter no fim: espera as teclas pararem; código estranho ganha mais tempo
+  timerColetor = setTimeout(fecharCampo, interpretar(normalizarColetor(campoBipador.value)) ? 250 : 1200);
+}
+campoBipador.addEventListener('input', aoEscreverNoCampo);
+campoBipador.addEventListener('keydown', (ev) => {
+  if ((ev.key === 'Enter' || ev.key === 'Tab') && campoBipador.value) { ev.preventDefault(); fecharCampo(); }
+});
+campoBipador.addEventListener('focus', () => $('#bipador').classList.add('pronto'));
+campoBipador.addEventListener('blur', () => {
+  $('#bipador').classList.remove('pronto');
+  setTimeout(() => { if (document.activeElement === document.body) focarBipador(); }, 150);
+});
+// Depois de tocar em um botão ou fechar uma janela, o foco volta: sem isso o
+// Enter do bipador apertaria o botão tocado por último
+document.addEventListener('click', () => setTimeout(focarBipador, 0));
+document.addEventListener('close', () => setTimeout(focarBipador, 0), true);
+window.addEventListener('focus', focarBipador);
+
+// ---------- Teclas fora do campo (modo câmera) ----------
 function fecharLeituraColetor() {
   clearTimeout(timerColetor);
   const texto = bufferColetor;
   bufferColetor = '';
-  if (texto.replace(/\D/g, '').length < 3) return; // tecla solta, não é etiqueta
-  estado.ultimoTexto = '';
-  aoLer(normalizarColetor(texto));
-  $('#coletor-info').textContent = 'Leitor do coletor: última leitura recebida.';
+  receberBipe(texto);
 }
 
 function teclaColetor(ev) {
@@ -737,6 +823,12 @@ document.addEventListener('keydown', teclaColetor);
 // Dentro do sistema, as teclas podem chegar à janela principal: ela repassa para cá
 window.addEventListener('message', (ev) => {
   if (ev.origin !== location.origin || ev.data?.tipo !== 'tecla') return;
+  if (modo === 'bipador' && estado.equipe && estado.aba === 'ler' && !document.querySelector('dialog[open]')) {
+    campoBipador.value += ev.data.key;
+    aoEscreverNoCampo();
+    focarBipador();
+    return;
+  }
   teclaColetor({ key: ev.data.key, target: null, preventDefault() {} });
 });
 
@@ -746,30 +838,45 @@ window.addEventListener('message', (ev) => {
 window.addEventListener('online', () => { atualizarRede(); sincronizar(); carregarEquipe(); });
 window.addEventListener('offline', atualizarRede);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pararCamera();
-  else {
-    if (estado.aba === 'ler') iniciarCamera();
-    sincronizar();
-  }
+  ajustarCamera();
+  if (document.hidden) return;
+  focarBipador();
+  sincronizar();
+  atualizarSePrecisar();
 });
-setInterval(sincronizar, 20000);
-setInterval(() => { if (navigator.onLine) { carregarEquipe(); carregarHistorico(); } }, 60000);
+setInterval(sincronizar, 20000); // só fala com o servidor se houver lançamento na fila
+
+// O que os colegas lançaram: a cada minuto na tela que mostra isso; nas outras,
+// de 5 em 5 minutos (o servidor já recusa carregamento repetido na hora).
+let ultimaBusca = Date.now();
+function atualizarSePrecisar() {
+  if (!navigator.onLine || document.hidden) return;
+  if (Date.now() - ultimaBusca < (estado.aba === 'minhas' ? 60000 : 300000)) return;
+  ultimaBusca = Date.now();
+  carregarEquipe();
+  carregarHistorico(true);
+}
+setInterval(atualizarSePrecisar, 30000);
 
 atualizarRede();
 // Abre a câmera já com a última equipe conhecida; o servidor confirma em seguida
+estado.aba = location.hash.match(/aba=([\w-]+)/)?.[1] || 'ler';
 estado.equipe = equipeEmCache();
 estado.lancamento = lancamentoGuardado(); // caminhão que estava sendo lido quando o app fechou
 renderEquipe();
 renderLancamento();
+let iniciado = false; // a primeira busca é feita logo abaixo
 await atualizarPendentes();
 iniciarAbas($('#abas'), (aba) => {
   estado.aba = aba;
-  if (aba === 'ler') iniciarCamera(); else pararCamera();
+  ajustarCamera();
+  focarBipador();
   if (aba === 'equipe') carregarLeiturasEquipe();
-  if (aba === 'minhas') carregarHistorico();
+  if (aba === 'minhas' && iniciado) carregarHistorico();
 });
 $('#eq-data').value = hojeISO();
-await Promise.all([carregarEquipe(), carregarHistorico()]);
+iniciado = true;
+await Promise.all([carregarEquipe(false), carregarHistorico()]);
 // Confere as leituras do lançamento guardado que ficaram sem conferir
 if (navigator.onLine) estado.lancamento?.leituras.filter((x) => x.conferencia === 'sem_sinal').forEach((x) => { x.conferencia = 'conferindo'; conferir(x); });
 renderLancamento();

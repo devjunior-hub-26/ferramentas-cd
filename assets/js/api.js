@@ -17,9 +17,48 @@ export function tokenSalvo() {
 }
 export function salvarToken(token) {
   localStorage.setItem(CH_SESSAO, JSON.stringify({ token }));
+  esquecerMemoria();
 }
 export function apagarToken() {
   localStorage.removeItem(CH_SESSAO);
+  esquecerMemoria();
+}
+
+// ---------- Memória das consultas ----------
+// Trocar de tela não precisa buscar tudo de novo: a resposta fica na memória da
+// página principal (nunca no aparelho) e vale para todas as telas. Qualquer
+// gravação, entrar ou sair apaga a memória. { novo: true } busca sempre.
+const MINUTO = 60000;
+const VALE_POR = {
+  versao: 60 * MINUTO, eu: 5 * MINUTO, minhaEquipe: 5 * MINUTO, minhasLeituras: 2 * MINUTO,
+  painelOpcoes: 5 * MINUTO, painelDados: 2 * MINUTO, lerConfig: 5 * MINUTO, adminListar: 5 * MINUTO,
+  acessosDados: 5 * MINUTO, expedicaoDados: 5 * MINUTO, conferenciaDados: 5 * MINUTO,
+};
+// Consultas que não guardam resposta nem mudam dados
+const SO_CONSULTA = ['conferirLeitura', 'leiturasEquipe', 'existentes967'];
+// Gravações frequentes que só mudam uma consulta (as outras apagam tudo)
+const MUDA_SO = {
+  conferenciaSalvar: ['conferenciaDados'],
+  expedicaoSalvar: ['expedicaoDados'],
+  expedicaoSalvarDia: ['expedicaoDados'],
+};
+
+function memoria() {
+  try { return (window.top.memoriaCD ??= { itens: new Map(), vez: 0 }); } catch { return { itens: new Map(), vez: 0 }; }
+}
+/** Apaga as respostas guardadas; com `acoes`, só as dessas consultas. */
+export function esquecerMemoria(acoes) {
+  const m = memoria();
+  m.vez++; // consulta em andamento não grava resposta antiga
+  for (const k of [...m.itens.keys()]) {
+    const nome = k.split('|')[0];
+    if (acoes ? acoes.includes(nome) : nome !== 'versao') m.itens.delete(k);
+  }
+}
+const chaveMemoria = (acao, dados) => `${acao}|${tokenSalvo() || ''}|${JSON.stringify(dados)}`;
+/** Troca a resposta guardada depois de gravar, sem buscar tudo de novo. */
+export function lembrar(acao, dados, resposta) {
+  memoria().itens.set(chaveMemoria(acao, dados), { em: Date.now(), texto: JSON.stringify(resposta) });
 }
 
 /**
@@ -27,7 +66,28 @@ export function apagarToken() {
  * recusas do servidor trazem o código (ex.: 'SEM_EQUIPE', 'OUTRA_EQUIPE').
  * O Apps Script pode levar alguns segundos para "acordar", por isso o limite é folgado.
  */
-export async function api(acao, dados = {}, { tempo = 25000 } = {}) {
+export async function api(acao, dados = {}, { tempo = 25000, novo = false } = {}) {
+  const validade = VALE_POR[acao];
+  if (!validade) {
+    if (SO_CONSULTA.includes(acao)) return chamarServidor(acao, dados, tempo);
+    esquecerMemoria(MUDA_SO[acao]); // antes também: a tela pode ser fechada no meio da gravação
+    try {
+      return await chamarServidor(acao, dados, tempo);
+    } finally {
+      esquecerMemoria(MUDA_SO[acao]);
+    }
+  }
+  const m = memoria();
+  const chave = chaveMemoria(acao, dados);
+  const guardado = m.itens.get(chave);
+  if (!novo && guardado && Date.now() - guardado.em < validade) return JSON.parse(guardado.texto);
+  const vez = m.vez;
+  const r = await chamarServidor(acao, dados, tempo);
+  if (vez === m.vez) m.itens.set(chave, { em: Date.now(), texto: JSON.stringify(r) });
+  return r;
+}
+
+async function chamarServidor(acao, dados, tempo) {
   const corpo = { acao, dados, token: tokenSalvo() };
   let resp;
   if (modoTeste()) {

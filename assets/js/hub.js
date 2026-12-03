@@ -102,10 +102,19 @@ $('#menu-itens').addEventListener('click', (ev) => {
 
 // ---------- Abrir uma tela ----------
 // As ferramentas ficam em um quadro; o endereço do navegador não muda.
-function abrirItem(item, { historico = true } = {}) {
+let pedido = 0;
+async function abrirItem(item, { historico = true } = {}) {
   if (!item) return;
   const url = new URL(item.link, BASE);
   if (item.aba) url.hash = `aba=${item.aba}`;
+  // Alteração feita há instantes: termina de gravar antes de fechar a tela
+  const vez = ++pedido;
+  const gravar = quadro && quadro.dataset.pagina !== url.pathname && quadro.contentWindow?.concluirGravacao;
+  if (gravar) {
+    const salvo = await gravar();
+    if (vez !== pedido) return; // outro item foi tocado enquanto gravava
+    if (!salvo && !confirm('Há alterações que ainda não foram salvas (sem conexão). Sair desta tela mesmo assim?')) return;
+  }
   if (quadro && quadro.dataset.pagina === url.pathname) {
     quadro.contentWindow.location.replace(url.href);
   } else {

@@ -23,7 +23,7 @@ const LOGIN_INICIAL_ADMIN = 'TROQUE-ESTE-LOGIN';
 const SENHA_INICIAL_ADMIN = 'TROQUE-ESTA-SENHA';
 
 // Mostrada no rodapé do app. Aumente sempre que este arquivo mudar.
-const VERSAO_SERVIDOR = 'v3.5.0';
+const VERSAO_SERVIDOR = 'v3.7.0';
 
 const DIAS_SESSAO = 60;         // por quanto tempo o celular fica logado
 const MAX_TENTATIVAS_LOGIN = 5;  // erros seguidos antes de bloquear por 5 minutos
@@ -1253,6 +1253,8 @@ function expAplicarAcesso(c, acesso, admin) {
 
 function acaoExpedicaoSalvarColaborador(d, admin) {
   const c = expColaborador(d);
+  // Contas de acesso são só do administrador, mesmo para quem tem a tela Colaboradores
+  if (d.acesso && admin.perfil !== 'admin') throw new ErroApp('SEM_PERMISSAO', 'Só o administrador pode criar ou alterar acessos.');
   return comTrava(() => {
     const atual = ler('ExpColaboradores').find((x) => x.chapa === c.chapa);
     let alvo;
@@ -1282,7 +1284,10 @@ function acaoExpedicaoExcluirColaborador(d, admin) {
     const lista = ler('ExpColaboradores');
     const c = lista.find((x) => x.chapa === chapa);
     const u = c && c.usuario_id ? ler('Usuarios').find((x) => x.id === c.usuario_id) : null;
-    if (u && sim(u.ativo)) expBloquearConta(u, admin);
+    if (u && sim(u.ativo)) {
+      if (admin.perfil !== 'admin') throw new ErroApp('SEM_PERMISSAO', 'Esta pessoa tem acesso ao sistema. Só o administrador pode excluir.');
+      expBloquearConta(u, admin);
+    }
     substituirTabela('ExpColaboradores', ler('ExpColaboradores').filter((x) => x.chapa !== chapa));
     return true;
   });

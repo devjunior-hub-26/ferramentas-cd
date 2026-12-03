@@ -7,6 +7,4 @@ import { iniciarImportacao } from './importar967.js';
 const perfil = await exigirLogin(['admin']);
 iniciarImportacao(perfil);
 
-// Abre o painel de conferência direto na parte de importações
-if (!/aba=importar/.test(location.hash)) history.replaceState(null, '', '#aba=importar');
 await import('../conferencia/app.js');

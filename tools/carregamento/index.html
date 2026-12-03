@@ -40,9 +40,21 @@
       </div>
       <div id="bloqueio" class="aviso erro" hidden>Você não está em nenhuma equipe. Procure o administrador.</div>
 
+      <!-- Escolha de como lançar; fica guardada neste aparelho -->
+      <div class="modo-leitura" id="modo-leitura" role="group" aria-label="Como lançar" hidden>
+        <button type="button" data-modo="camera" aria-pressed="true">Câmera</button>
+        <button type="button" data-modo="bipador" aria-pressed="false">Bipador</button>
+      </div>
+
       <div class="leitor-wrap" id="leitor-wrap">
         <div id="leitor"></div>
         <div id="leitor-msg">Iniciando câmera...</div>
+      </div>
+
+      <div class="bipador" id="bipador" hidden>
+        <label for="campo-bipador">Bipador</label>
+        <input id="campo-bipador" inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Toque aqui para ativar">
+        <small id="coletor-info">A câmera fica desligada. Aperte o gatilho para ler a etiqueta.</small>
       </div>
 
       <div id="resultado" class="resultado">
@@ -54,7 +66,6 @@
         <button class="btn secundario" id="btn-digitar"></button>
         <button class="btn secundario" id="btn-lanterna" disabled></button>
       </div>
-      <p class="suave" style="text-align:center;margin:6px 0 0"><small id="coletor-info">Coletor de dados: aperte o gatilho para ler a etiqueta.</small></p>
 
       <!-- Lançamento atual: um caminhão, com leituras de vários carregamentos -->
       <div class="cartao lanc-atual" id="lanc-atual" hidden>

@@ -63,7 +63,7 @@ $('#filtros').addEventListener('submit', async (ev) => {
   $('#btn-exportar').disabled = true;
   setStatus('Carregando dados...');
   try {
-    resultado = await calcular(f);
+    resultado = await calcular(f, !!ev.submitter); // botão: busca de novo; abertura da tela: aproveita o que já veio
     renderizar();
     setStatus(resultado.leituras.length ? '' : 'Nenhuma leitura encontrada para esses filtros.');
     $('#btn-exportar').disabled = false;
@@ -77,13 +77,13 @@ $('#filtros').addEventListener('submit', async (ev) => {
 // ---------------------------------------------------------------
 // Busca e cálculo
 // ---------------------------------------------------------------
-async function calcular(f) {
+async function calcular(f, novo) {
   // Leituras não canceladas do período, os dados da 967 desses carregamentos e,
   // para o Admin sem filtro de equipe/usuário, os carregamentos da 967 que ninguém lançou.
   const dados = await api('painelDados', {
     ini: inicioDoDia(f.ini), fim: inicioDoDiaSeguinte(f.fim), dataIni: f.ini, dataFim: f.fim,
     equipe: f.equipe, usuario: f.usuario, carregamento: f.carregamento,
-  }, { tempo: 60000 });
+  }, { tempo: 60000, novo });
   const leituras = dados.leituras;
   const c967 = new Map(dados.c967.map((c) => [c.numero, c]));
   const naoLancados = dados.naoLancados;
