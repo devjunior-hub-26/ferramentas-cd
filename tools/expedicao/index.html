@@ -84,6 +84,23 @@
           </div>
         </div>
       </details>
+      <details class="cartao avisos-chamada" id="avisos">
+        <summary>Avisos da chamada <span class="selo neutro" id="av-situacao"></span></summary>
+        <p class="suave">O aparelho avisa no horário escolhido, mesmo com o aplicativo fechado, se a chamada do dia ainda não foi salva no histórico.</p>
+        <div class="aviso alerta" id="av-recado" hidden></div>
+        <div class="btns">
+          <button class="btn" type="button" id="av-ativar" disabled>Ativar neste aparelho</button>
+          <button class="btn secundario" type="button" id="av-testar" hidden>Enviar teste</button>
+          <button class="btn perigo" type="button" id="av-desativar" hidden>Desativar neste aparelho</button>
+        </div>
+        <h3 class="mt">Horário para todos</h3>
+        <label class="check"><input type="checkbox" id="av-ligado"> Enviar aviso</label>
+        <div class="campo"><label for="av-hora">Horário</label><input type="time" id="av-hora" required></div>
+        <div class="dias-aviso" id="av-dias" role="group" aria-label="Dias da semana">
+          <label class="check"><input type="checkbox" value="1"> Seg</label><label class="check"><input type="checkbox" value="2"> Ter</label><label class="check"><input type="checkbox" value="3"> Qua</label><label class="check"><input type="checkbox" value="4"> Qui</label><label class="check"><input type="checkbox" value="5"> Sex</label><label class="check"><input type="checkbox" value="6"> Sáb</label><label class="check"><input type="checkbox" value="7"> Dom</label>
+        </div>
+        <button class="btn secundario" type="button" id="av-salvar" disabled>Salvar horário</button>
+      </details>
       <div class="aviso info" id="att-aviso" hidden></div>
       <div class="kpis" id="att-kpis"></div>
       <div class="barra-presenca"><div class="barra"><span id="att-barra"></span></div><strong id="att-pct"></strong></div>

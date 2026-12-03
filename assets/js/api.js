@@ -34,8 +34,9 @@ const VALE_POR = {
   painelOpcoes: 5 * MINUTO, painelDados: 2 * MINUTO, lerConfig: 5 * MINUTO, adminListar: 5 * MINUTO,
   acessosDados: 5 * MINUTO, expedicaoDados: 5 * MINUTO, conferenciaDados: 5 * MINUTO,
 };
-// Consultas que não guardam resposta nem mudam dados
-const SO_CONSULTA = ['conferirLeitura', 'leiturasEquipe', 'existentes967'];
+// Ações que não guardam resposta nem mudam o que as outras telas mostram
+const SO_CONSULTA = ['conferirLeitura', 'leiturasEquipe', 'existentes967',
+  'avisosDados', 'avisosSalvar', 'avisosInscrever', 'avisosTestar', 'avisosRemover'];
 // Gravações frequentes que só mudam uma consulta (as outras apagam tudo)
 const MUDA_SO = {
   conferenciaSalvar: ['conferenciaDados'],

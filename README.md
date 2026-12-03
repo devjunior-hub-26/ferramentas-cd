@@ -104,6 +104,7 @@ Teste no computador com o `INICIAR-TESTE.bat`: entre com o login e a senha do pa
 ### Atualizar o servidor (quando o `Codigo.gs` mudar)
 
 Cole o código novo no editor, salve e vá em **Implantar → Gerenciar implantações → lápis (Editar) → Versão: Nova versão → Implantar**. Assim a URL continua a mesma. Se criar uma **nova implantação** em vez disso, a URL muda e é preciso trocar no `config.js`.
+**Avisos da chamada (notificações):** depois de colar o código pela primeira vez, execute a função `ligarAvisos` no editor e autorize **antes** de implantar a nova versão. Ela programa a verificação a cada 5 minutos.
 
 ### Publicar uma nova versão do site
 

@@ -6,6 +6,7 @@ import { exigirLogin, PERFIS, mensagemErro } from '../../assets/js/auth.js';
 import { api } from '../../assets/js/api.js';
 import { $, $$, esc, toast, iniciarAbas, hojeISO } from '../../assets/js/ui.js';
 import { icone } from '../../assets/js/icones.js';
+import './avisos.js';
 
 const perfil = await exigirLogin(['admin']);
 

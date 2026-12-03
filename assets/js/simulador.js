@@ -102,8 +102,23 @@ const Utilities = {
   Charset: { UTF_8: 'UTF_8' },
   getUuid: () => crypto.randomUUID(),
   computeDigest: (_alg, s) => sha256(new TextEncoder().encode(s)),
-  base64EncodeWebSafe: (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_'),
+  base64EncodeWebSafe: (bytes) => btoa(String.fromCharCode(...[...bytes].map((b) => b & 255))).replace(/\+/g, '-').replace(/\//g, '_'),
 };
+
+Utilities.formatDate = (d, fuso) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: fuso, hourCycle: 'h23', year: 'numeric', month: '2-digit',
+    day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short' }).formatToParts(d).map((x) => [x.type, x.value]));
+  const dia = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(p.weekday) + 1;
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute} ${dia}`; // único formato usado no servidor
+};
+const PropertiesService = {
+  getScriptProperties: () => ({
+    getProperty: (k) => dados.propriedades?.[k] ?? null,
+    setProperty: (k, v) => { (dados.propriedades ??= {})[k] = String(v); },
+  }),
+};
+// No modo de teste nenhum aviso sai do navegador
+const UrlFetchApp = { fetch: () => ({ getResponseCode: () => 201, getContentText: () => '' }) };
 
 // SHA-256 síncrono (o Apps Script é síncrono; crypto.subtle não é)
 const K = new Uint32Array([
@@ -156,8 +171,8 @@ async function iniciar() {
   if (!servidor) {
     const codigo = await (await fetch(new URL('../../apps-script/Codigo.gs', import.meta.url), { cache: 'no-cache' })).text();
     const SpreadsheetApp = { getActive: () => planilha, getActiveSpreadsheet: () => planilha };
-    servidor = new Function('SpreadsheetApp', 'LockService', 'CacheService', 'Utilities', 'ContentService',
-      `${codigo}\n;return { doPost, prepararPlanilha, criarAdminInicial, sha256, hashSenha };`)(SpreadsheetApp, LockService, CacheService, Utilities, ContentService);
+    servidor = new Function('SpreadsheetApp', 'LockService', 'CacheService', 'Utilities', 'ContentService', 'PropertiesService', 'UrlFetchApp',
+      `${codigo}\n;return { doPost, prepararPlanilha, criarAdminInicial, sha256, hashSenha };`)(SpreadsheetApp, LockService, CacheService, Utilities, ContentService, PropertiesService, UrlFetchApp);
   }
   // Dados novos ou de uma versão anterior: cria as abas que faltam
   servidor.prepararPlanilha();

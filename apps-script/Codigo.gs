@@ -23,7 +23,7 @@ const LOGIN_INICIAL_ADMIN = 'TROQUE-ESTE-LOGIN';
 const SENHA_INICIAL_ADMIN = 'TROQUE-ESTA-SENHA';
 
 // Mostrada no rodapé do app. Aumente sempre que este arquivo mudar.
-const VERSAO_SERVIDOR = 'v3.7.0';
+const VERSAO_SERVIDOR = 'v3.8.0';
 
 const DIAS_SESSAO = 60;         // por quanto tempo o celular fica logado
 const MAX_TENTATIVAS_LOGIN = 5;  // erros seguidos antes de bloquear por 5 minutos
@@ -44,6 +44,8 @@ const TABELAS = {
   // Quadro da Expedição: status = chamada atual de cada colaborador
   ExpColaboradores: ['chapa', 'nome', 'funcao', 'setor', 'nivel', 'admissao', 'ferias_mes', 'status', 'usuario_id'],
   ExpHistorico: ['data', 'ts', 'obs', 'foto'],
+  // Aparelhos que recebem o aviso da chamada
+  Avisos: ['endereco', 'usuario_id', 'criado_em'],
   // Painel de conferência: cada parte do painel guardada como texto JSON,
   // dividida em pedaços (uma célula aceita no máximo 50 mil caracteres)
   ConfDados: ['parte', 'ordem', 'json', 'alterado_em', 'alterado_por'],
@@ -142,6 +144,13 @@ const ACOES = {
   expedicaoVincularConta: { perfis: ['admin'], fn: acaoExpedicaoVincularConta },
   expedicaoSalvarDia: { perfis: ['admin'], telas: ['att'], fn: acaoExpedicaoSalvarDia },
   expedicaoLimparHistorico: { perfis: ['admin'], telas: ['hist'], fn: acaoExpedicaoLimparHistorico },
+
+  // Avisos da chamada
+  avisosDados: { perfis: ['admin'], telas: ['att'], fn: acaoAvisosDados },
+  avisosSalvar: { perfis: ['admin'], telas: ['att'], fn: acaoAvisosSalvar },
+  avisosInscrever: { perfis: ['admin'], telas: ['att'], fn: acaoAvisosInscrever },
+  avisosTestar: { perfis: ['admin'], telas: ['att'], fn: acaoAvisosTestar },
+  avisosRemover: { fn: acaoAvisosRemover },
 
   // Painel de conferência
   conferenciaDados: { perfis: ['admin'], telas: T_CONF, fn: acaoConferenciaDados },
@@ -1403,6 +1412,226 @@ function acaoExpedicaoSalvarDia(d) {
 
 function acaoExpedicaoLimparHistorico() {
   return comTrava(() => { substituirTabela('ExpHistorico', []); return true; });
+}
+
+// =====================================================================
+// AVISOS DA CHAMADA (notificação no aparelho, mesmo com o app fechado)
+// =====================================================================
+// Rode a função "ligarAvisos" uma vez no editor: ela pede a autorização e
+// programa a verificação automática. Só recebe quem pode abrir a Chamada.
+
+const PODE_CHAMADA = { perfis: ['admin'], telas: ['att'] };
+const AVISO_PADRAO = { ligado: true, hora: '08:00', dias: [1, 2, 3, 4, 5, 6], fuso: 'America/Sao_Paulo' }; // 1 = segunda … 7 = domingo
+// Só os serviços de notificação dos navegadores (o servidor não chama outro endereço)
+const RE_SERVICO_AVISO = /^https:\/\/(fcm\.googleapis\.com|android\.googleapis\.com|jmt17\.google\.com|([a-z0-9-]+\.)*(push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com))\/[\w\-.~:/?=&%+]+$/;
+
+/** Execute esta função no editor do Apps Script (uma vez). */
+function ligarAvisos() {
+  ScriptApp.getProjectTriggers().forEach((t) => {
+    if (t.getHandlerFunction() === 'verificarAvisoChamada') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('verificarAvisoChamada').timeBased().everyMinutes(5).create();
+  UrlFetchApp.getRequest('https://fcm.googleapis.com/'); // faz o Google pedir a autorização de envio
+  aba('Avisos');
+  chaveAvisos();
+  verificarAvisoChamada();
+}
+
+function configAvisos() {
+  try {
+    return Object.assign({}, AVISO_PADRAO, JSON.parse(PropertiesService.getScriptProperties().getProperty('avisos_config') || '{}'));
+  } catch (e) { return Object.assign({}, AVISO_PADRAO); }
+}
+
+/** Agora no fuso de quem configurou: { data, hora, dia }. */
+function agoraAviso(fuso) {
+  const p = Utilities.formatDate(new Date(), fuso, 'yyyy-MM-dd HH:mm u').split(' ');
+  return { data: p[0], hora: p[1], dia: Number(p[2]) };
+}
+const emMinutos = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+
+/** Chamada pelo acionador a cada 5 minutos. */
+function verificarAvisoChamada() {
+  _tabelas = {};
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('avisos_visto', agoraISO());
+  const cfg = configAvisos();
+  const agora = agoraAviso(cfg.fuso);
+  const atraso = emMinutos(agora.hora) - emMinutos(cfg.hora);
+  const marca = agora.data + ' ' + cfg.hora;
+  if (!cfg.ligado || cfg.dias.indexOf(agora.dia) < 0 || atraso < 0 || atraso > 60) return;
+  if (props.getProperty('avisos_enviado') === marca) return;
+  props.setProperty('avisos_enviado', marca);
+  const hojeBR = agora.data.split('-').reverse().join('/');
+  if (ler('ExpHistorico').some((d) => d.data === hojeBR)) return; // a chamada de hoje já foi salva
+  const pode = {};
+  ler('Usuarios').forEach((u) => { pode[u.id] = sim(u.ativo) && podeUsar(u, PODE_CHAMADA); });
+  enviarAvisos(ler('Avisos').filter((a) => pode[a.usuario_id]));
+}
+
+/** Manda o aviso e apaga os aparelhos que não existem mais. Devolve quantos aceitaram. */
+function enviarAvisos(aparelhos) {
+  const mortos = {};
+  const cabecalhos = {};
+  let ok = 0;
+  aparelhos.forEach((a) => {
+    try {
+      const origem = /^https:\/\/[^/]+/.exec(a.endereco)[0];
+      cabecalhos[origem] = cabecalhos[origem] || assinaturaAviso(origem);
+      const r = UrlFetchApp.fetch(a.endereco, {
+        method: 'post', payload: '', muteHttpExceptions: true, followRedirects: false,
+        headers: { Authorization: cabecalhos[origem], TTL: '3600', Urgency: 'high' },
+      });
+      const cod = r.getResponseCode();
+      if (cod >= 200 && cod < 300) ok++;
+      else if (cod === 404 || cod === 410) mortos[a.endereco] = true;
+      else console.error('Aviso recusado: ' + cod + ' ' + String(r.getContentText()).slice(0, 200));
+    } catch (e) { console.error(e && e.stack || e); }
+  });
+  if (Object.keys(mortos).length) comTrava(() => { delete _tabelas.Avisos; substituirTabela('Avisos', ler('Avisos').filter((a) => !mortos[a.endereco])); });
+  return ok;
+}
+
+function acaoAvisosDados() {
+  const visto = PropertiesService.getScriptProperties().getProperty('avisos_visto');
+  const cfg = configAvisos();
+  return {
+    chave: chaveAvisos().publica, ligado: cfg.ligado, hora: cfg.hora, dias: cfg.dias,
+    servidor_ligado: !!visto && Date.now() - new Date(visto).getTime() < 30 * 60000,
+  };
+}
+
+function acaoAvisosSalvar(d) {
+  const dias = (Array.isArray(d.dias) ? d.dias : []).map(Number).filter((x, i, l) => x >= 1 && x <= 7 && l.indexOf(x) === i);
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(d.hora)) throw new ErroApp('DADOS_INVALIDOS', 'Horário inválido.');
+  if (d.ligado && !dias.length) throw new ErroApp('DADOS_INVALIDOS', 'Escolha pelo menos um dia.');
+  const fuso = /^[A-Za-z_]+(\/[A-Za-z_-]+){1,2}$/.test(d.fuso) ? d.fuso : AVISO_PADRAO.fuso;
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('avisos_config', JSON.stringify({ ligado: !!d.ligado, hora: d.hora, dias: dias, fuso: fuso }));
+  // Horário que já passou hoje: começa a valer no próximo dia
+  const agora = agoraAviso(fuso);
+  if (agora.hora > d.hora) props.setProperty('avisos_enviado', agora.data + ' ' + d.hora);
+  return acaoAvisosDados();
+}
+
+function acaoAvisosInscrever(d, u) {
+  const endereco = texto(d.endereco);
+  if (endereco.length > 1000 || !RE_SERVICO_AVISO.test(endereco)) throw new ErroApp('DADOS_INVALIDOS', 'Este navegador usa um serviço de notificação não reconhecido.');
+  return comTrava(() => {
+    const lista = ler('Avisos').filter((a) => a.endereco !== endereco);
+    lista.push({ endereco: endereco, usuario_id: u.id, criado_em: agoraISO() });
+    substituirTabela('Avisos', lista.slice(-500));
+    return true;
+  });
+}
+
+function acaoAvisosRemover(d) {
+  return comTrava(() => {
+    const lista = ler('Avisos');
+    if (lista.some((a) => a.endereco === d.endereco)) substituirTabela('Avisos', lista.filter((a) => a.endereco !== d.endereco));
+    return true;
+  });
+}
+
+/** Aviso de teste, só para o aparelho de quem pediu. */
+function acaoAvisosTestar(d, u) {
+  const meu = ler('Avisos').filter((a) => a.endereco === d.endereco && a.usuario_id === u.id);
+  if (!meu.length) throw new ErroApp('NAO_ENCONTRADO', 'Ative os avisos neste aparelho primeiro.');
+  if (!enviarAvisos(meu)) throw new ErroApp('AVISO_RECUSADO', 'O aviso não foi aceito. Desative e ative de novo neste aparelho.');
+  return true;
+}
+
+// ---------- Assinatura exigida pelos serviços de notificação (VAPID) ----------
+// O Apps Script não assina com curva elíptica (P-256); a conta é feita aqui.
+// A chave é criada pelo próprio servidor e fica só nas propriedades do script.
+
+const EC = (() => {
+  const b = (h) => BigInt('0x' + h);
+  return {
+    p: b('ffffffff00000001000000000000000000000000ffffffffffffffffffffffff'),
+    n: b('ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551'),
+    g: [b('6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'),
+      b('4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')],
+    zero: BigInt(0), um: BigInt(1), dois: BigInt(2), tres: BigInt(3),
+  };
+})();
+const ecMod = (a, m) => { const r = a % m; return r < EC.zero ? r + m : r; };
+function ecInverso(a, m) {
+  let r0 = m, r1 = ecMod(a, m), t0 = EC.zero, t1 = EC.um;
+  while (r1 > EC.zero) {
+    const q = r0 / r1;
+    const r2 = r0 - q * r1; r0 = r1; r1 = r2;
+    const t2 = t0 - q * t1; t0 = t1; t1 = t2;
+  }
+  return ecMod(t0, m);
+}
+function ecSomar(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  let m;
+  if (a[0] === b[0]) {
+    if (a[1] !== b[1]) return null;
+    m = (EC.tres * a[0] * a[0] - EC.tres) * ecInverso(EC.dois * a[1], EC.p);
+  } else {
+    m = (b[1] - a[1]) * ecInverso(b[0] - a[0], EC.p);
+  }
+  m = ecMod(m, EC.p);
+  const x = ecMod(m * m - a[0] - b[0], EC.p);
+  return [x, ecMod(m * (a[0] - x) - a[1], EC.p)];
+}
+function ecVezes(k) {
+  let r = null;
+  let p = EC.g;
+  k.toString(2).split('').reverse().forEach((bit) => {
+    if (bit === '1') r = ecSomar(r, p);
+    p = ecSomar(p, p);
+  });
+  return r;
+}
+const hexDe = (n) => ('0'.repeat(64) + n.toString(16)).slice(-64);
+const hashHex = (s) => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)
+  .reduce((h, b) => h + ('0' + (b & 255).toString(16)).slice(-2), '');
+function base64Hex(hex) {
+  const bytes = hex.match(/../g).map((x) => { const b = parseInt(x, 16); return b > 127 ? b - 256 : b; });
+  return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '');
+}
+const base64Texto = (s) => base64Hex(s.split('').map((c) => ('0' + c.charCodeAt(0).toString(16)).slice(-2)).join(''));
+/** Número secreto entre 1 e n-1. */
+function ecSorteio() {
+  const s = () => hashHex(uuid() + uuid() + uuid() + uuid());
+  return ecMod(BigInt('0x' + s() + s()), EC.n - EC.um) + EC.um;
+}
+
+function chaveAvisos() {
+  const props = PropertiesService.getScriptProperties();
+  const ja = props.getProperty('avisos_chave');
+  if (ja) return JSON.parse(ja);
+  return comTrava(() => {
+    const outra = props.getProperty('avisos_chave');
+    if (outra) return JSON.parse(outra);
+    const d = ecSorteio();
+    const q = ecVezes(d);
+    const chave = { privada: hexDe(d), publica: base64Hex('04' + hexDe(q[0]) + hexDe(q[1])) };
+    props.setProperty('avisos_chave', JSON.stringify(chave));
+    return chave;
+  });
+}
+
+function assinaturaAviso(origem) {
+  const chave = chaveAvisos();
+  const corpo = base64Texto(JSON.stringify({ typ: 'JWT', alg: 'ES256' })) + '.' + base64Texto(JSON.stringify({
+    aud: origem, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'mailto:avisos@example.com',
+  }));
+  const d = BigInt('0x' + chave.privada);
+  const z = BigInt('0x' + hashHex(corpo));
+  let r = EC.zero;
+  let s = EC.zero;
+  while (r === EC.zero || s === EC.zero) {
+    const k = ecSorteio();
+    r = ecMod(ecVezes(k)[0], EC.n);
+    s = ecMod(ecInverso(k, EC.n) * (z + r * d), EC.n);
+  }
+  return 'vapid t=' + corpo + '.' + base64Hex(hexDe(r) + hexDe(s)) + ', k=' + chave.publica;
 }
 
 // =====================================================================

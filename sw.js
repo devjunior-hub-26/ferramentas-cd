@@ -22,6 +22,7 @@ const ARQUIVOS = [
   './assets/js/tools.js',
   './assets/js/hub.js',
   './assets/js/pwa.js',
+  './assets/js/avisos.js',
   './assets/js/versao.js',
   './assets/js/guarda.js',
   './assets/icons/icon.svg',
@@ -40,6 +41,7 @@ const ARQUIVOS = [
   './tools/expedicao/index.html',
   './tools/expedicao/expedicao.css',
   './tools/expedicao/app.js',
+  './tools/expedicao/avisos.js',
   './tools/conferencia/',
   './tools/conferencia/index.html',
   './tools/conferencia/conferencia.css',
@@ -73,6 +75,30 @@ self.addEventListener('activate', (ev) => {
     const nomes = await caches.keys();
     await Promise.all(nomes.filter((n) => n.startsWith('ferramentas-cd-') && n !== CACHE).map((n) => caches.delete(n)));
     await self.clients.claim();
+  })());
+});
+
+// Aviso da chamada: chega do servidor mesmo com o aplicativo fechado
+self.addEventListener('push', (ev) => {
+  ev.waitUntil(self.registration.showNotification('Hora da chamada', {
+    body: 'A chamada de hoje ainda não foi salva. Toque para abrir.',
+    icon: './assets/icons/icon-192.png',
+    lang: 'pt-BR',
+    tag: 'chamada',
+    renotify: true,
+    requireInteraction: true,
+    vibrate: [200, 100, 200],
+  }));
+});
+
+self.addEventListener('notificationclick', (ev) => {
+  ev.notification.close();
+  ev.waitUntil((async () => {
+    const janelas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const aberta = janelas.find((c) => c.frameType === 'top-level');
+    if (!aberta) return self.clients.openWindow('./#abrir=att');
+    await aberta.focus();
+    aberta.postMessage({ tipo: 'abrir', item: 'att' });
   })());
 });
 

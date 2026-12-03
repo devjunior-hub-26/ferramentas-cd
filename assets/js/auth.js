@@ -78,6 +78,8 @@ export async function sair() {
   if (pend > 0 && !confirm(`Há ${pend} leitura(s) ainda não enviadas. Se sair agora, elas só serão enviadas quando você entrar de novo neste celular. Sair mesmo assim?`)) {
     return;
   }
+  // Conta encerrada: este aparelho para de receber os avisos dela
+  try { const { pausarAvisos } = await import('./avisos.js'); await comLimite(pausarAvisos(), 5000); } catch { /* offline */ }
   try { await comLimite(api('sair'), 5000); } catch { /* offline: limpa local mesmo assim */ }
   esquecerLogin();
   location.href = urlHub();

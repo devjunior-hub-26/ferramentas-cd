@@ -4,6 +4,7 @@ import { entrar, sair, usuarioAtual, PERFIS, BASE } from './auth.js';
 import { tokenSalvo } from './api.js';
 import { menuDoUsuario } from './tools.js';
 import { icone } from './icones.js';
+import { manterAvisos } from './avisos.js';
 import { $, esc } from './ui.js';
 
 // Redirecionamentos das ferramentas carregam esta página dentro do quadro:
@@ -13,10 +14,14 @@ if (window.top !== window) {
   await new Promise(() => {});
 }
 
+const CHAVE_ABERTA = 'cd-item-aberto';
+// Aberto por uma notificação: já entra na tela dela
+const pedidoAviso = /^#abrir=([a-z0-9-]+)$/.exec(location.hash)?.[1];
+if (pedidoAviso) sessionStorage.setItem(CHAVE_ABERTA, pedidoAviso);
+
 // Endereço sempre limpo, sem index.html nem parâmetros
 history.replaceState(history.state, '', BASE.pathname);
 
-const CHAVE_ABERTA = 'cd-item-aberto';
 const CHAVE_RECOLHIDO = 'cd-menu-recolhido';
 const celular = matchMedia('(max-width: 900px)');
 const telas = { login: $('#tela-login'), app: $('#tela-app'), config: $('#tela-config') };
@@ -162,9 +167,15 @@ window.addEventListener('message', (ev) => {
   }
 });
 
+// Toque na notificação com o aplicativo já aberto
+navigator.serviceWorker?.addEventListener('message', (ev) => {
+  if (ev.data?.tipo === 'abrir') abrirItem(itens.find((i) => i.id === ev.data.item));
+});
+
 function entrarNoSistema(perfil) {
   montarMenu(perfil);
   mostrar('app');
+  if (itens.some((i) => i.id === 'att')) manterAvisos(perfil);
   const item = itemInicial();
   if (item) {
     abrirItem(item, { historico: false });
