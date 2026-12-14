@@ -23,7 +23,7 @@ const LOGIN_INICIAL_ADMIN = 'TROQUE-ESTE-LOGIN';
 const SENHA_INICIAL_ADMIN = 'TROQUE-ESTA-SENHA';
 
 // Mostrada no rodapé do app. Aumente sempre que este arquivo mudar.
-const VERSAO_SERVIDOR = 'v3.8.0';
+const VERSAO_SERVIDOR = 'v3.9.0';
 
 const DIAS_SESSAO = 60;         // por quanto tempo o celular fica logado
 const MAX_TENTATIVAS_LOGIN = 5;  // erros seguidos antes de bloquear por 5 minutos
@@ -44,6 +44,11 @@ const TABELAS = {
   // Quadro da Expedição: status = chamada atual de cada colaborador
   ExpColaboradores: ['chapa', 'nome', 'funcao', 'setor', 'nivel', 'admissao', 'ferias_mes', 'status', 'usuario_id'],
   ExpHistorico: ['data', 'ts', 'obs', 'foto'],
+  // Patrimônio: o número de série não se repete; a pessoa ligada muda com o tempo
+  Patrimonio: ['serie', 'tipo', 'marca', 'modelo', 'situacao', 'obs', 'criado_em', 'alterado_em'],
+  PatrimonioVinculos: ['id', 'serie', 'chapa', 'nome', 'inicio', 'fim', 'motivo', 'termo_id', 'por'],
+  PatrimonioTermos: ['id', 'serie', 'chapa', 'nome', 'texto', 'texto_hash', 'criado_em', 'assinado_em', 'assinado_com', 'registrado_por'],
+  PatrimonioAssinaturas: ['termo_id', 'imagem'],
   // Aparelhos que recebem o aviso da chamada
   Avisos: ['endereco', 'usuario_id', 'criado_em'],
   // Painel de conferência: cada parte do painel guardada como texto JSON,
@@ -144,6 +149,15 @@ const ACOES = {
   expedicaoVincularConta: { perfis: ['admin'], fn: acaoExpedicaoVincularConta },
   expedicaoSalvarDia: { perfis: ['admin'], telas: ['att'], fn: acaoExpedicaoSalvarDia },
   expedicaoLimparHistorico: { perfis: ['admin'], telas: ['hist'], fn: acaoExpedicaoLimparHistorico },
+
+  // Patrimônio (coletores e termos de responsabilidade)
+  patrimonioDados: { perfis: ['admin'], telas: ['coletores', 'termos'], fn: acaoPatrimonioDados },
+  patrimonioTermo: { perfis: ['admin'], telas: ['coletores', 'termos'], fn: acaoPatrimonioTermo },
+  patrimonioSalvarItem: { perfis: ['admin'], telas: ['coletores'], fn: acaoPatrimonioSalvarItem },
+  patrimonioEntregar: { perfis: ['admin'], telas: ['coletores'], fn: acaoPatrimonioEntregar },
+  patrimonioDevolver: { perfis: ['admin'], telas: ['coletores'], fn: acaoPatrimonioDevolver },
+  patrimonioAssinar: { perfis: ['admin'], telas: ['coletores', 'termos'], fn: acaoPatrimonioAssinar },
+  patrimonioSalvarModelo: { perfis: ['admin'], telas: ['termos'], fn: acaoPatrimonioSalvarModelo },
 
   // Avisos da chamada
   avisosDados: { perfis: ['admin'], telas: ['att'], fn: acaoAvisosDados },
@@ -1632,6 +1646,228 @@ function assinaturaAviso(origem) {
     s = ecMod(ecInverso(k, EC.n) * (z + r * d), EC.n);
   }
   return 'vapid t=' + corpo + '.' + base64Hex(hexDe(r) + hexDe(s)) + ', k=' + chave.publica;
+}
+
+// =====================================================================
+// PATRIMÔNIO: coletores de dados, com quem estão e os termos assinados
+// =====================================================================
+// O número de série é a chave e não se repete (aba Patrimonio). A pessoa
+// ligada a ele muda com o tempo (aba PatrimonioVinculos, que guarda o histórico).
+// Cada entrega gera um termo de responsabilidade; a assinatura feita na tela
+// fica em PatrimonioAssinaturas e não pode ser trocada depois.
+
+const RE_SERIE = /^[A-Z0-9][A-Z0-9._\/-]{2,39}$/;
+const TERMO_PADRAO = [
+  'TERMO DE RESPONSABILIDADE PELO USO DE EQUIPAMENTO',
+  '',
+  'Eu, {nome}, matrícula {chapa}, declaro ter recebido da empresa {empresa}, nesta data, o equipamento abaixo, em perfeito estado de funcionamento, para uso exclusivo nas minhas atividades de trabalho:',
+  '',
+  'Equipamento: {tipo} {marca} {modelo}',
+  'Número de série: {serie}',
+  '',
+  'Comprometo-me a:',
+  '1. Usar o equipamento com cuidado, somente no trabalho, seguindo as orientações recebidas;',
+  '2. Não emprestar, ceder ou trocar o equipamento com outra pessoa sem autorização;',
+  '3. Comunicar imediatamente à liderança qualquer defeito, dano, perda, furto ou roubo;',
+  '4. Devolver o equipamento quando solicitado, ao mudar de função ou ao deixar a empresa, nas mesmas condições em que o recebi, ressalvado o desgaste natural do uso.',
+  '',
+  'Estou ciente de que, em caso de dano, perda ou extravio causado por mau uso, negligência ou dolo, poderá ser descontado o valor correspondente, conforme o artigo 462, parágrafo 1º, da CLT.',
+  '',
+  '{data}',
+].join('\n');
+
+function normalizarSerie(s) {
+  return texto(s).toUpperCase().replace(/\s+/g, '');
+}
+
+function modeloTermo() {
+  const cfg = {};
+  ler('Config').forEach((c) => { cfg[c.chave] = c.valor; });
+  return { empresa: cfg.termo_empresa || '', texto: cfg.termo_texto || TERMO_PADRAO };
+}
+
+/** Texto do termo já preenchido para a entrega. */
+function textoDoTermo(item, pessoa) {
+  const m = modeloTermo();
+  const valores = {
+    nome: pessoa.nome, chapa: pessoa.chapa, empresa: m.empresa, serie: item.serie,
+    tipo: item.tipo === 'COLETOR' ? 'Coletor de dados' : item.tipo, marca: item.marca, modelo: item.modelo,
+    data: agoraAviso(configAvisos().fuso).data.split('-').reverse().join('/'),
+  };
+  return m.texto.replace(/\{(\w+)\}/g, (t, k) => (k in valores ? String(valores[k] || '').trim() : t))
+    .replace(/[ \t]{2,}/g, ' ').replace(/ +([,.;:])/g, '$1');
+}
+
+function pessoaDaChapa(chapa) {
+  const c = ler('ExpColaboradores').find((x) => x.chapa === texto(chapa).trim());
+  if (!c) throw new ErroApp('NAO_ENCONTRADO', 'Colaborador não encontrado em Colaboradores.');
+  return c;
+}
+
+function itemDaSerie(serie) {
+  const it = ler('Patrimonio').find((x) => x.serie === normalizarSerie(serie));
+  if (!it) throw new ErroApp('NAO_ENCONTRADO', 'Número de série não cadastrado.');
+  return it;
+}
+
+const vinculoPatrimonio = (serie) => ler('PatrimonioVinculos').find((v) => v.serie === serie && !v.fim);
+
+function acaoPatrimonioDados() {
+  const assinados = {};
+  coluna('PatrimonioAssinaturas', 'termo_id').forEach((id) => { assinados[id] = true; });
+  return {
+    itens: ler('Patrimonio').map((i) => ({
+      serie: i.serie, tipo: i.tipo, marca: i.marca, modelo: i.modelo, situacao: i.situacao, obs: i.obs, criado_em: i.criado_em,
+    })),
+    vinculos: ler('PatrimonioVinculos').map((v) => ({
+      id: v.id, serie: v.serie, chapa: v.chapa, nome: v.nome, inicio: v.inicio, fim: v.fim, motivo: v.motivo, termo_id: v.termo_id, por: v.por,
+    })),
+    termos: ler('PatrimonioTermos').map((t) => ({
+      id: t.id, serie: t.serie, chapa: t.chapa, nome: t.nome, criado_em: t.criado_em, registrado_por: t.registrado_por,
+      assinado_em: assinados[t.id] ? t.assinado_em : '',
+    })),
+    pessoas: ler('ExpColaboradores').map((c) => ({ chapa: c.chapa, nome: c.nome, setor: c.setor, funcao: c.funcao }))
+      .sort((a, b) => a.nome.localeCompare(b.nome)),
+    modelo: modeloTermo(),
+  };
+}
+
+/** Um termo completo, com a assinatura (só quando a pessoa abre o termo). */
+function acaoPatrimonioTermo(d) {
+  const t = ler('PatrimonioTermos').find((x) => x.id === texto(d.id));
+  if (!t) throw new ErroApp('NAO_ENCONTRADO', 'Termo não encontrado.');
+  const a = buscar('PatrimonioAssinaturas', 'termo_id', t.id)[0];
+  return {
+    id: t.id, serie: t.serie, chapa: t.chapa, nome: t.nome, texto: t.texto, codigo: t.texto_hash.slice(0, 16),
+    criado_em: t.criado_em, registrado_por: t.registrado_por,
+    assinado_em: a ? t.assinado_em : '', assinatura: a ? a.imagem : '', assinado_com: a ? t.assinado_com : '',
+  };
+}
+
+function acaoPatrimonioSalvarItem(d) {
+  const serie = normalizarSerie(d.serie);
+  if (!RE_SERIE.test(serie)) throw new ErroApp('DADOS_INVALIDOS', 'Número de série inválido: use de 3 a 40 letras, números, ponto, barra ou hífen.');
+  const dados = {
+    tipo: (texto(d.tipo).trim().toUpperCase() || 'COLETOR').slice(0, 30),
+    marca: texto(d.marca).trim().slice(0, 40), modelo: texto(d.modelo).trim().slice(0, 60), obs: texto(d.obs).trim().slice(0, 300),
+  };
+  return comTrava(() => {
+    const atual = ler('Patrimonio').find((x) => x.serie === serie);
+    if (d.novo) {
+      if (atual) throw new ErroApp('DUPLICADO', 'Este número de série já está cadastrado.');
+      inserir('Patrimonio', [Object.assign({ serie: serie, situacao: 'disponivel', criado_em: agoraISO(), alterado_em: agoraISO() }, dados)]);
+      return { serie: serie };
+    }
+    if (!atual) throw new ErroApp('NAO_ENCONTRADO', 'Número de série não cadastrado.');
+    Object.assign(atual, dados, { alterado_em: agoraISO() });
+    // Situação manual só para quem não está com ninguém
+    if (d.situacao && !vinculoPatrimonio(serie)) {
+      if (['disponivel', 'manutencao', 'baixado'].indexOf(d.situacao) < 0) throw new ErroApp('DADOS_INVALIDOS', 'Situação inválida.');
+      atual.situacao = d.situacao;
+    }
+    atualizar('Patrimonio', atual);
+    return { serie: serie };
+  });
+}
+
+/** Encerra o vínculo ativo do equipamento (devolução, transferência ou troca). */
+function encerrarVinculo(item, situacao, motivo) {
+  const v = vinculoPatrimonio(item.serie);
+  if (v) {
+    v.fim = agoraISO();
+    v.motivo = [v.motivo, motivo].filter(Boolean).join(' · ').slice(0, 300);
+    atualizar('PatrimonioVinculos', v);
+  }
+  item.situacao = situacao;
+  item.alterado_em = agoraISO();
+  atualizar('Patrimonio', item);
+  return v;
+}
+
+/** Entrega o equipamento a uma pessoa e gera o termo dela. */
+function entregar(item, pessoa, motivo, u) {
+  if (item.situacao === 'baixado') throw new ErroApp('DADOS_INVALIDOS', 'Este equipamento foi baixado e não pode ser entregue.');
+  const agora = agoraISO();
+  const txt = textoDoTermo(item, pessoa);
+  const termo = {
+    id: uuid(), serie: item.serie, chapa: pessoa.chapa, nome: pessoa.nome, texto: txt, texto_hash: sha256(txt),
+    criado_em: agora, assinado_em: '', assinado_com: '', registrado_por: u.nome,
+  };
+  inserir('PatrimonioTermos', [termo]);
+  inserir('PatrimonioVinculos', [{
+    id: uuid(), serie: item.serie, chapa: pessoa.chapa, nome: pessoa.nome, inicio: agora, fim: '', motivo: motivo, termo_id: termo.id, por: u.nome,
+  }]);
+  item.situacao = 'em_uso';
+  item.alterado_em = agora;
+  atualizar('Patrimonio', item);
+  return termo.id;
+}
+
+/**
+ * Entrega ou transfere: se o equipamento está com outra pessoa, sai dela.
+ * Se quem recebe já tem um equipamento do mesmo tipo e `substituir` vier
+ * preenchido, o antigo volta com essa situação (troca de coletor).
+ */
+function acaoPatrimonioEntregar(d, u) {
+  return comTrava(() => {
+    const item = itemDaSerie(d.serie);
+    const pessoa = pessoaDaChapa(d.chapa);
+    const atual = vinculoPatrimonio(item.serie);
+    if (atual && atual.chapa === pessoa.chapa) throw new ErroApp('DADOS_INVALIDOS', 'Este equipamento já está com essa pessoa.');
+    let motivo = atual ? 'Transferido de ' + atual.nome : 'Entrega';
+    if (d.substituir) {
+      const antigo = itemDaSerie(d.substituir);
+      const va = vinculoPatrimonio(antigo.serie);
+      if (!va || va.chapa !== pessoa.chapa) throw new ErroApp('DADOS_INVALIDOS', 'O equipamento a substituir não está com essa pessoa.');
+      const sit = ['disponivel', 'manutencao', 'baixado'].indexOf(d.situacao_antigo) >= 0 ? d.situacao_antigo : 'disponivel';
+      encerrarVinculo(antigo, sit, 'Substituído por ' + item.serie + (d.obs ? ': ' + texto(d.obs).slice(0, 200) : ''));
+      motivo = 'Substitui ' + antigo.serie + (atual ? ' · transferido de ' + atual.nome : '');
+    }
+    if (atual) encerrarVinculo(item, 'em_uso', 'Transferido para ' + pessoa.nome);
+    return { termo_id: entregar(item, pessoa, motivo, u) };
+  });
+}
+
+function acaoPatrimonioDevolver(d) {
+  return comTrava(() => {
+    const item = itemDaSerie(d.serie);
+    if (!vinculoPatrimonio(item.serie)) throw new ErroApp('DADOS_INVALIDOS', 'Este equipamento não está com ninguém.');
+    const sit = ['disponivel', 'manutencao', 'baixado'].indexOf(d.situacao) >= 0 ? d.situacao : 'disponivel';
+    encerrarVinculo(item, sit, 'Devolvido' + (d.obs ? ': ' + texto(d.obs).slice(0, 200) : ''));
+    return true;
+  });
+}
+
+/** Grava a assinatura feita na tela. Termo assinado não muda mais. */
+function acaoPatrimonioAssinar(d) {
+  const img = texto(d.imagem);
+  if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(img) || img.length > 45000) {
+    throw new ErroApp('DADOS_INVALIDOS', 'Assinatura inválida ou grande demais. Limpe e assine de novo.');
+  }
+  return comTrava(() => {
+    const t = ler('PatrimonioTermos').find((x) => x.id === texto(d.id));
+    if (!t) throw new ErroApp('NAO_ENCONTRADO', 'Termo não encontrado.');
+    if (buscar('PatrimonioAssinaturas', 'termo_id', t.id).length) throw new ErroApp('DUPLICADO', 'Este termo já foi assinado.');
+    if (sha256(t.texto) !== t.texto_hash) throw new ErroApp('DADOS_INVALIDOS', 'O texto deste termo foi alterado na planilha. Gere um termo novo.');
+    inserir('PatrimonioAssinaturas', [{ termo_id: t.id, imagem: img }]);
+    t.assinado_em = agoraISO();
+    t.assinado_com = texto(d.aparelho).slice(0, 60);
+    atualizar('PatrimonioTermos', t);
+    return acaoPatrimonioTermo({ id: t.id });
+  });
+}
+
+function acaoPatrimonioSalvarModelo(d) {
+  const txt = d.padrao ? TERMO_PADRAO : texto(d.texto).trim();
+  if (txt.length < 50 || txt.length > 8000) throw new ErroApp('DADOS_INVALIDOS', 'O texto do termo deve ter entre 50 e 8000 caracteres.');
+  if (txt.indexOf('{nome}') < 0 || txt.indexOf('{serie}') < 0) throw new ErroApp('DADOS_INVALIDOS', 'O texto precisa ter {nome} e {serie}.');
+  return comTrava(() => {
+    [['termo_empresa', texto(d.empresa).trim().slice(0, 120)], ['termo_texto', txt === TERMO_PADRAO ? '' : txt]].forEach(([chave, valor]) => {
+      const c = ler('Config').find((x) => x.chave === chave);
+      if (c) { c.valor = valor; atualizar('Config', c); } else inserir('Config', [{ chave: chave, valor: valor }]);
+    });
+    return modeloTermo();
+  });
 }
 
 // =====================================================================

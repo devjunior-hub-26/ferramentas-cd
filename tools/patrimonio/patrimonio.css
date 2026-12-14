@@ -1,0 +1,45 @@
+/* Patrimônio: coletores, termos e assinatura */
+@media (min-width: 641px) { dialog.modal.largo { width: min(820px, calc(100vw - 32px)); } }
+
+.com-botao { display: flex; gap: 8px; align-items: stretch; }
+.com-botao > input, .com-botao > select { flex: 1; min-width: 0; }
+.com-botao > .btn { flex: none; padding: 0 12px; }
+.com-botao > .btn svg { width: 20px; height: 20px; }
+
+#ent-pessoa { min-height: 180px; padding: 4px; }
+#ent-pessoa option { padding: 8px 6px; border-radius: 8px; }
+
+.texto-termo { font-family: inherit; white-space: pre-wrap; line-height: 1.55; font-size: .95rem; background: var(--cor-clara-2); border: 1px solid var(--borda); border-radius: var(--raio-p); padding: 14px 16px; margin: 0 0 14px; }
+.assinatura-salva { border: 1px solid var(--borda); border-radius: var(--raio-p); padding: 12px; text-align: center; background: var(--branco); }
+.assinatura-salva img { max-width: 100%; max-height: 160px; }
+.assinatura-salva p { margin: 6px 0 0; font-size: .82rem; color: var(--texto-suave); }
+
+/* Tela de assinatura: ocupa a tela toda para sobrar espaço para a caneta */
+dialog.modal.tela-assinatura { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; inset: 0; }
+.em-quadro dialog.modal.tela-assinatura { inset: 0; max-height: 100dvh; }
+.tela-assinatura[open] { display: flex; flex-direction: column; }
+.tela-assinatura .modal-corpo { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.quadro-assinatura { position: relative; flex: 1; min-height: 220px; border: 2px dashed var(--borda); border-radius: var(--raio); background: var(--branco); overflow: hidden; }
+.quadro-assinatura canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.linha-assinatura { position: absolute; left: 8%; right: 8%; bottom: 28%; border-bottom: 2px solid #C9CFDB; pointer-events: none; }
+.dica-assinatura { position: absolute; left: 8%; bottom: calc(28% + 8px); color: #A7AEBD; font-weight: 600; pointer-events: none; }
+
+.leitor-camera { width: 100%; aspect-ratio: 4 / 3; background: #000; border-radius: var(--raio-p); overflow: hidden; }
+.leitor-camera video { width: 100% !important; height: 100% !important; object-fit: cover; }
+
+.linha-destaque { background: var(--cor-clara) !important; }
+
+/* Impressão do termo: só o termo aparece no papel */
+#impressao { display: none; }
+@media print {
+  @page { size: A4; margin: 18mm 16mm; }
+  body.imprimindo > *:not(#impressao) { display: none !important; }
+  body.imprimindo #impressao { display: block; color: #000; font-size: 11.5pt; line-height: 1.5; }
+  #impressao .p-texto { white-space: pre-wrap; margin: 0 0 18pt; }
+  #impressao .p-assinaturas { display: grid; grid-template-columns: 1fr 1fr; gap: 28pt; margin-top: 26pt; break-inside: avoid; }
+  #impressao .p-assinatura { text-align: center; font-size: 10pt; }
+  #impressao .p-assinatura img { max-height: 70pt; max-width: 100%; display: block; margin: 0 auto -6pt; }
+  #impressao .p-linha { border-top: 1px solid #000; padding-top: 4pt; margin-top: 46pt; }
+  #impressao .p-assinatura img + .p-linha { margin-top: 0; }
+  #impressao .p-rodape { margin-top: 22pt; font-size: 8.5pt; color: #333; border-top: 1px solid #999; padding-top: 6pt; }
+}

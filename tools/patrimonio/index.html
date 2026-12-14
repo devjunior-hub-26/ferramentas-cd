@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F2F3F7">
+  <script src="../../assets/js/guarda.js"></script>
+  <title>Patrimônio · Ferramentas do CD</title>
+  <link rel="manifest" href="../../manifest.json">
+  <link rel="icon" href="../../assets/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/css/global.css">
+  <link rel="stylesheet" href="patrimonio.css">
+</head>
+<body>
+  <header class="topo">
+    <a class="icone-btn" id="btn-voltar" href="../../index.html" aria-label="Voltar ao início"></a>
+    <div class="titulo"><strong>Patrimônio</strong><small id="t-usuario"></small></div>
+  </header>
+
+  <nav class="abas" id="abas" role="tablist">
+    <button data-aba="coletores" role="tab">Coletores</button>
+    <button data-aba="termos" role="tab">Termos</button>
+  </nav>
+
+  <main class="conteudo">
+    <div class="aviso erro" id="aviso" hidden></div>
+
+    <!-- COLETORES -->
+    <section id="aba-coletores" hidden>
+      <details class="filtros-fixos"><summary>Busca e filtros</summary>
+        <div class="filtros-linha">
+          <div class="grade-filtros">
+            <div class="campo">
+              <label for="busca">Número de série ou pessoa</label>
+              <div class="com-botao">
+                <input id="busca" type="search" autocomplete="off" placeholder="Digite, bipe ou leia com a câmera">
+                <button class="btn secundario" type="button" id="btn-ler-busca" title="Ler código de barras com a câmera" aria-label="Ler código de barras com a câmera"></button>
+              </div>
+            </div>
+            <div class="campo"><label for="f-situacao">Situação</label>
+              <select id="f-situacao">
+                <option value="">Todas</option><option value="em_uso">Em uso</option><option value="disponivel">Disponível</option>
+                <option value="manutencao">Em manutenção</option><option value="baixado">Baixado</option><option value="pendente">Termo sem assinatura</option>
+              </select>
+            </div>
+          </div>
+          <div class="btns"><button class="btn" type="button" id="btn-novo">+ Cadastrar coletor</button></div>
+        </div>
+      </details>
+      <div class="kpis" id="kpis"></div>
+      <div class="tabela-wrap"><table class="tabela">
+        <thead><tr><th>Nº de série</th><th>Equipamento</th><th>Situação</th><th>Com quem</th><th>Termo</th><th>Ações</th></tr></thead>
+        <tbody id="tb-itens"><tr><td colspan="6" class="vazio">Carregando…</td></tr></tbody>
+      </table></div>
+    </section>
+
+    <!-- TERMOS -->
+    <section id="aba-termos" hidden>
+      <details class="filtros-fixos"><summary>Filtros</summary>
+        <div class="grade-filtros">
+          <div class="campo"><label for="t-busca">Pessoa ou nº de série</label><input id="t-busca" type="search" autocomplete="off"></div>
+          <div class="campo"><label for="t-situacao">Assinatura</label>
+            <select id="t-situacao"><option value="">Todos</option><option value="pendente">Sem assinatura</option><option value="assinado">Assinados</option></select>
+          </div>
+        </div>
+      </details>
+      <div class="tabela-wrap"><table class="tabela">
+        <thead><tr><th>Gerado em</th><th>Pessoa</th><th>Nº de série</th><th>Assinatura</th><th>Ações</th></tr></thead>
+        <tbody id="tb-termos"><tr><td colspan="5" class="vazio">Carregando…</td></tr></tbody>
+      </table></div>
+
+      <details class="cartao mt" id="modelo-termo">
+        <summary><b>Modelo do termo</b></summary>
+        <p class="suave">Vale para os próximos termos. Os já gerados não mudam. Use {nome}, {chapa}, {serie}, {tipo}, {marca}, {modelo}, {empresa} e {data}; eles são trocados pelos dados de cada entrega.</p>
+        <p class="suave"><small>Este é um modelo de partida. Confira o texto com o RH ou o jurídico da empresa antes de usar.</small></p>
+        <div class="campo"><label for="m-empresa">Nome da empresa</label><input id="m-empresa" maxlength="120" placeholder="Aparece no lugar de {empresa}"></div>
+        <div class="campo"><label for="m-texto">Texto</label><textarea id="m-texto" rows="16"></textarea></div>
+        <div class="btns"><button class="btn" type="button" id="m-salvar">Salvar modelo</button><button class="btn secundario" type="button" id="m-padrao">Voltar ao texto padrão</button></div>
+      </details>
+    </section>
+  </main>
+
+  <!-- Cadastro ou edição de um coletor -->
+  <dialog class="modal" id="dlg-item">
+    <form method="dialog">
+      <div class="modal-topo" id="item-titulo">Cadastrar coletor</div>
+      <div class="modal-corpo">
+        <div class="campo">
+          <label for="item-serie">Número de série</label>
+          <div class="com-botao">
+            <input id="item-serie" name="serie" required maxlength="40" autocomplete="off" autocapitalize="characters" placeholder="Digite ou bipe a etiqueta">
+            <button class="btn secundario" type="button" id="btn-ler-serie" title="Ler código de barras com a câmera" aria-label="Ler código de barras com a câmera"></button>
+          </div>
+          <span class="ajuda">Único: o mesmo número não pode ser cadastrado duas vezes.</span>
+        </div>
+        <div class="campo"><label for="item-marca">Marca</label><input id="item-marca" name="marca" maxlength="40" placeholder="Ex.: Zebra"></div>
+        <div class="campo"><label for="item-modelo">Modelo</label><input id="item-modelo" name="modelo" maxlength="60" placeholder="Ex.: MC3300"></div>
+        <div class="campo" id="item-sit-campo"><label for="item-situacao">Situação</label>
+          <select id="item-situacao" name="situacao"><option value="disponivel">Disponível</option><option value="manutencao">Em manutenção</option><option value="baixado">Baixado</option></select>
+        </div>
+        <div class="campo"><label for="item-obs">Observação</label><textarea id="item-obs" name="obs" maxlength="300" rows="2"></textarea></div>
+      </div>
+      <div class="modal-rodape">
+        <button type="button" class="btn secundario" data-cancelar>Cancelar</button>
+        <button type="submit" class="btn">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Entregar, transferir ou trocar -->
+  <dialog class="modal" id="dlg-entregar">
+    <form method="dialog">
+      <div class="modal-topo" id="ent-titulo">Entregar coletor</div>
+      <div class="modal-corpo">
+        <div class="aviso info" id="ent-resumo"></div>
+        <div id="ent-escolher-pessoa">
+          <div class="campo"><label for="ent-filtro">Procurar pessoa</label><input id="ent-filtro" type="search" autocomplete="off" placeholder="Nome ou chapa"></div>
+          <label class="check"><input type="checkbox" id="ent-so-conf" checked> Só o setor Conferência</label>
+          <div class="campo"><label for="ent-pessoa">Quem recebe</label><select id="ent-pessoa" name="chapa" size="6" required></select></div>
+        </div>
+        <div id="ent-escolher-item" hidden>
+          <div class="campo">
+            <label for="ent-item">Coletor novo</label>
+            <div class="com-botao">
+              <select id="ent-item" name="serie"></select>
+              <button class="btn secundario" type="button" id="btn-ler-novo" title="Ler código de barras com a câmera" aria-label="Ler código de barras com a câmera"></button>
+            </div>
+          </div>
+        </div>
+        <div id="ent-troca" hidden>
+          <p id="ent-troca-texto"></p>
+          <label class="check"><input type="checkbox" id="ent-substituir" name="substituir_marcado" checked> <span id="ent-substituir-rotulo">Recolher o coletor antigo</span></label>
+          <div class="campo"><label for="ent-sit-antigo">O coletor antigo fica</label>
+            <select id="ent-sit-antigo" name="situacao_antigo"><option value="disponivel">Disponível</option><option value="manutencao">Em manutenção</option><option value="baixado">Baixado</option></select>
+          </div>
+          <div class="campo"><label for="ent-obs">Motivo da troca</label><input id="ent-obs" name="obs" maxlength="200" placeholder="Ex.: tela quebrada"></div>
+        </div>
+        <p class="suave"><small>Ao confirmar, é gerado um termo de responsabilidade em nome de quem recebe.</small></p>
+      </div>
+      <div class="modal-rodape">
+        <button type="button" class="btn secundario" data-cancelar>Cancelar</button>
+        <button type="submit" class="btn" id="ent-ok">Confirmar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Devolução -->
+  <dialog class="modal" id="dlg-devolver">
+    <form method="dialog">
+      <div class="modal-topo">Devolver coletor</div>
+      <div class="modal-corpo">
+        <p id="dev-texto"></p>
+        <div class="campo"><label for="dev-situacao">O coletor fica</label>
+          <select id="dev-situacao" name="situacao"><option value="disponivel">Disponível</option><option value="manutencao">Em manutenção</option><option value="baixado">Baixado</option></select>
+        </div>
+        <div class="campo"><label for="dev-obs">Observação</label><input id="dev-obs" name="obs" maxlength="200" placeholder="Ex.: devolvido sem a bateria"></div>
+      </div>
+      <div class="modal-rodape">
+        <button type="button" class="btn secundario" data-cancelar>Cancelar</button>
+        <button type="submit" class="btn">Confirmar devolução</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Termo -->
+  <dialog class="modal largo" id="dlg-termo">
+    <div class="modal-topo">Termo de responsabilidade</div>
+    <div class="modal-corpo" id="termo-corpo"><p class="suave">Carregando…</p></div>
+    <div class="modal-rodape">
+      <button type="button" class="btn secundario" id="termo-fechar">Fechar</button>
+      <button type="button" class="btn secundario" id="termo-imprimir">Imprimir</button>
+      <button type="button" class="btn sucesso" id="termo-assinar" hidden>Assinar na tela</button>
+    </div>
+  </dialog>
+
+  <!-- Assinatura na tela (S Pen, dedo ou mouse) -->
+  <dialog class="modal tela-assinatura" id="dlg-assinar">
+    <div class="modal-topo">Assinatura de <span id="ass-nome"></span></div>
+    <div class="modal-corpo">
+      <label class="check"><input type="checkbox" id="ass-li"> Li o termo e concordo com ele.</label>
+      <div class="quadro-assinatura" id="ass-quadro">
+        <canvas id="ass-canvas" aria-label="Área para assinar"></canvas>
+        <span class="linha-assinatura"></span>
+        <span class="dica-assinatura" id="ass-dica">Assine aqui</span>
+      </div>
+      <p class="suave" id="ass-caneta"><small>Com a S Pen, só a caneta escreve: a mão apoiada na tela não risca.</small></p>
+    </div>
+    <div class="modal-rodape">
+      <button type="button" class="btn secundario" id="ass-cancelar">Cancelar</button>
+      <button type="button" class="btn secundario" id="ass-limpar">Limpar</button>
+      <button type="button" class="btn sucesso" id="ass-ok" disabled>Confirmar assinatura</button>
+    </div>
+  </dialog>
+
+  <!-- Leitura de código de barras pela câmera -->
+  <dialog class="modal" id="dlg-leitor">
+    <div class="modal-topo">Ler código de barras</div>
+    <div class="modal-corpo">
+      <div id="leitor-camera" class="leitor-camera"></div>
+      <p class="suave" id="leitor-msg">Aponte a câmera para a etiqueta com o número de série.</p>
+    </div>
+    <div class="modal-rodape"><button type="button" class="btn secundario" id="leitor-cancelar">Cancelar</button></div>
+  </dialog>
+
+  <!-- Só aparece na impressão -->
+  <div id="impressao" aria-hidden="true"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script type="module" src="../../assets/js/pwa.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

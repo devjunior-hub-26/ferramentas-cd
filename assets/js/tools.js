@@ -25,6 +25,7 @@ const EQUIPES = 'tools/admin/';
 const CONF = 'tools/conferencia/';
 const IMPORTACOES = 'tools/importacoes/';
 const ACESSOS = 'tools/acessos/';
+const PATRIMONIO = 'tools/patrimonio/';
 
 export const MENU = [
   { grupo: 'Operação', itens: [
@@ -61,6 +62,10 @@ export const MENU = [
     { id: 'cf-historico', nome: 'Histórico de pontuação', icone: 'calendario', link: CONF, aba: 'historico', perfis: ADMIN },
     { id: 'cf-feedback', nome: 'Feedback', icone: 'mensagem', link: CONF, aba: 'feedback', perfis: ADMIN },
     { id: 'cf-config', nome: 'Configuração da conferência', icone: 'engrenagem', link: CONF, aba: 'config', perfis: ADMIN },
+  ] },
+  { grupo: 'Patrimônio', itens: [
+    { id: 'coletores', nome: 'Coletores', icone: 'coletor', link: PATRIMONIO, aba: 'coletores', perfis: ADMIN },
+    { id: 'termos', nome: 'Termos de responsabilidade', icone: 'caneta', link: PATRIMONIO, aba: 'termos', perfis: ADMIN },
   ] },
   { grupo: 'Dados', itens: [
     { id: 'importacoes', nome: 'Importações', icone: 'upload', link: IMPORTACOES, aba: 'importar', perfis: ADMIN },
