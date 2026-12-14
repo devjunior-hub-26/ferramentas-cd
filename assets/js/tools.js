@@ -66,6 +66,7 @@ export const MENU = [
   { grupo: 'Patrimônio', itens: [
     { id: 'coletores', nome: 'Coletores', icone: 'coletor', link: PATRIMONIO, aba: 'coletores', perfis: ADMIN },
     { id: 'termos', nome: 'Termos de responsabilidade', icone: 'caneta', link: PATRIMONIO, aba: 'termos', perfis: ADMIN },
+    { id: 'inventario', nome: 'Inventário de coletores', icone: 'lista', link: PATRIMONIO, aba: 'inventario', perfis: ADMIN },
   ] },
   { grupo: 'Dados', itens: [
     { id: 'importacoes', nome: 'Importações', icone: 'upload', link: IMPORTACOES, aba: 'importar', perfis: ADMIN },

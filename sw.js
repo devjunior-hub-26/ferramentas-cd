@@ -60,6 +60,7 @@ const ARQUIVOS = [
   './tools/patrimonio/app.js',
   './tools/patrimonio/leitor.js',
   './tools/patrimonio/assinatura.js',
+  './tools/patrimonio/inventario.js',
   'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',

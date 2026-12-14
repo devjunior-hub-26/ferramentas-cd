@@ -23,7 +23,7 @@ const LOGIN_INICIAL_ADMIN = 'TROQUE-ESTE-LOGIN';
 const SENHA_INICIAL_ADMIN = 'TROQUE-ESTA-SENHA';
 
 // Mostrada no rodapé do app. Aumente sempre que este arquivo mudar.
-const VERSAO_SERVIDOR = 'v3.9.0';
+const VERSAO_SERVIDOR = 'v3.10.0';
 
 const DIAS_SESSAO = 60;         // por quanto tempo o celular fica logado
 const MAX_TENTATIVAS_LOGIN = 5;  // erros seguidos antes de bloquear por 5 minutos
@@ -49,6 +49,8 @@ const TABELAS = {
   PatrimonioVinculos: ['id', 'serie', 'chapa', 'nome', 'inicio', 'fim', 'motivo', 'termo_id', 'por'],
   PatrimonioTermos: ['id', 'serie', 'chapa', 'nome', 'texto', 'texto_hash', 'criado_em', 'assinado_em', 'assinado_com', 'registrado_por'],
   PatrimonioAssinaturas: ['termo_id', 'imagem'],
+  PatrimonioInventarios: ['id', 'numero', 'situacao', 'aberto_em', 'aberto_por', 'concluido_em', 'concluido_por', 'esperados', 'contados', 'divergencias', 'obs'],
+  PatrimonioInventarioItens: ['inventario_id', 'serie', 'equipamento', 'situacao_sistema', 'com_quem', 'esperado', 'contado_em', 'contado_por', 'resultado', 'justificativa'],
   // Aparelhos que recebem o aviso da chamada
   Avisos: ['endereco', 'usuario_id', 'criado_em'],
   // Painel de conferência: cada parte do painel guardada como texto JSON,
@@ -158,6 +160,14 @@ const ACOES = {
   patrimonioDevolver: { perfis: ['admin'], telas: ['coletores'], fn: acaoPatrimonioDevolver },
   patrimonioAssinar: { perfis: ['admin'], telas: ['coletores', 'termos'], fn: acaoPatrimonioAssinar },
   patrimonioSalvarModelo: { perfis: ['admin'], telas: ['termos'], fn: acaoPatrimonioSalvarModelo },
+  patrimonioInventarios: { perfis: ['admin'], telas: ['inventario'], fn: acaoPatrimonioInventarios },
+  patrimonioInventario: { perfis: ['admin'], telas: ['inventario'], fn: acaoPatrimonioInventario },
+  patrimonioInventarioAbrir: { perfis: ['admin'], telas: ['inventario'], fn: acaoPatrimonioInventarioAbrir },
+  patrimonioInventarioContar: { perfis: ['admin'], telas: ['inventario'], fn: acaoPatrimonioInventarioContar },
+  patrimonioInventarioDesfazer: { perfis: ['admin'], telas: ['inventario'], fn: acaoPatrimonioInventarioDesfazer },
+  patrimonioInventarioJustificar: { perfis: ['admin'], telas: ['inventario'], fn: acaoPatrimonioInventarioJustificar },
+  patrimonioInventarioConcluir: { perfis: ['admin'], telas: ['inventario'], fn: acaoPatrimonioInventarioConcluir },
+  patrimonioInventarioCancelar: { perfis: ['admin'], telas: ['inventario'], fn: acaoPatrimonioInventarioCancelar },
 
   // Avisos da chamada
   avisosDados: { perfis: ['admin'], telas: ['att'], fn: acaoAvisosDados },
@@ -1759,7 +1769,10 @@ function acaoPatrimonioSalvarItem(d) {
       return { serie: serie };
     }
     if (!atual) throw new ErroApp('NAO_ENCONTRADO', 'Número de série não cadastrado.');
-    Object.assign(atual, dados, { alterado_em: agoraISO() });
+    // Só muda o que veio: campo ausente não apaga o valor gravado
+    ['marca', 'modelo', 'obs'].forEach((k) => { if (d[k] !== undefined) atual[k] = dados[k]; });
+    if (d.tipo !== undefined) atual.tipo = dados.tipo;
+    atual.alterado_em = agoraISO();
     // Situação manual só para quem não está com ninguém
     if (d.situacao && !vinculoPatrimonio(serie)) {
       if (['disponivel', 'manutencao', 'baixado'].indexOf(d.situacao) < 0) throw new ErroApp('DADOS_INVALIDOS', 'Situação inválida.');
@@ -1867,6 +1880,197 @@ function acaoPatrimonioSalvarModelo(d) {
       if (c) { c.valor = valor; atualizar('Config', c); } else inserir('Config', [{ chave: chave, valor: valor }]);
     });
     return modeloTermo();
+  });
+}
+
+// ---------------------------------------------------------------------
+// Inventário dos coletores
+// ---------------------------------------------------------------------
+// Ao abrir, recebe um número de documento único (INV-AAAA-0001) e guarda a
+// lista do que deveria existir (todos os coletores, menos os baixados).
+// Cada coletor é contado pelo número de série. O que não for contado precisa
+// de justificativa antes de concluir. O que aparecer fora da lista é divergência.
+
+const JUSTIFICATIVAS_INVENTARIO = [
+  'Em manutenção', 'Com colaborador afastado ou de férias', 'Em outro setor ou unidade',
+  'Extraviado', 'Furtado ou roubado', 'Danificado, aguardando baixa',
+];
+
+function inventarioAberto() {
+  return ler('PatrimonioInventarios').find((i) => i.situacao === 'aberto') || null;
+}
+
+function inventarioPorId(id) {
+  const inv = ler('PatrimonioInventarios').find((i) => i.id === texto(id));
+  if (!inv) throw new ErroApp('NAO_ENCONTRADO', 'Inventário não encontrado.');
+  return inv;
+}
+
+function inventarioEmAndamento(id) {
+  const inv = inventarioPorId(id);
+  if (inv.situacao !== 'aberto') throw new ErroApp('DADOS_INVALIDOS', 'Este inventário já foi ' + (inv.situacao === 'concluido' ? 'concluído.' : 'cancelado.'));
+  return inv;
+}
+
+const itensDoInventario = (id) => buscar('PatrimonioInventarioItens', 'inventario_id', id);
+
+function resumoInventario(inv) {
+  return {
+    id: inv.id, numero: inv.numero, situacao: inv.situacao, aberto_em: inv.aberto_em, aberto_por: inv.aberto_por,
+    concluido_em: inv.concluido_em, concluido_por: inv.concluido_por, obs: inv.obs,
+    esperados: Number(inv.esperados) || 0, contados: Number(inv.contados) || 0, divergencias: Number(inv.divergencias) || 0,
+  };
+}
+
+const itemInventario = (i) => ({
+  serie: i.serie, equipamento: i.equipamento, situacao_sistema: i.situacao_sistema, com_quem: i.com_quem,
+  esperado: i.esperado === SIM, contado_em: i.contado_em, contado_por: i.contado_por, resultado: i.resultado, justificativa: i.justificativa,
+});
+
+/** Lista dos inventários e, se houver um aberto, os itens dele. */
+function acaoPatrimonioInventarios() {
+  const lista = ler('PatrimonioInventarios').map(resumoInventario).sort((a, b) => (a.aberto_em < b.aberto_em ? 1 : -1));
+  const aberto = lista.find((i) => i.situacao === 'aberto');
+  return {
+    inventarios: lista,
+    aberto: aberto ? Object.assign({}, aberto, { itens: itensDoInventario(aberto.id).map(itemInventario) }) : null,
+    justificativas: JUSTIFICATIVAS_INVENTARIO,
+  };
+}
+
+/** Um inventário completo (para ver ou imprimir o documento). */
+function acaoPatrimonioInventario(d) {
+  const inv = inventarioPorId(d.id);
+  return Object.assign(resumoInventario(inv), { itens: itensDoInventario(inv.id).map(itemInventario) });
+}
+
+function acaoPatrimonioInventarioAbrir(d, u) {
+  return comTrava(() => {
+    const atual = inventarioAberto();
+    if (atual) throw new ErroApp('DUPLICADO', 'Já existe um inventário aberto: ' + atual.numero + '. Conclua ou cancele antes de abrir outro.');
+    const ano = agoraAviso(configAvisos().fuso).data.slice(0, 4);
+    const doAno = ler('PatrimonioInventarios').map((i) => i.numero).filter((n) => n.indexOf('INV-' + ano + '-') === 0)
+      .map((n) => Number(n.split('-')[2]) || 0);
+    const numero = 'INV-' + ano + '-' + String((doAno.length ? Math.max.apply(null, doAno) : 0) + 1).padStart(4, '0');
+    const pessoa = {};
+    ler('PatrimonioVinculos').forEach((v) => { if (!v.fim) pessoa[v.serie] = v.nome + ' (' + v.chapa + ')'; });
+    const itens = ler('Patrimonio').filter((i) => i.situacao !== 'baixado');
+    if (!itens.length) throw new ErroApp('DADOS_INVALIDOS', 'Não há coletores cadastrados para inventariar.');
+    const inv = {
+      id: uuid(), numero: numero, situacao: 'aberto', aberto_em: agoraISO(), aberto_por: u.nome,
+      concluido_em: '', concluido_por: '', esperados: itens.length, contados: 0, divergencias: 0, obs: '',
+    };
+    inserir('PatrimonioInventarios', [inv]);
+    inserir('PatrimonioInventarioItens', itens.map((i) => ({
+      inventario_id: inv.id, serie: i.serie, equipamento: [i.marca, i.modelo].filter(Boolean).join(' '), situacao_sistema: i.situacao,
+      com_quem: pessoa[i.serie] || '', esperado: SIM, contado_em: '', contado_por: '', resultado: '', justificativa: '',
+    })));
+    return acaoPatrimonioInventarios();
+  });
+}
+
+function contarInventario(inv, itens) {
+  inv.contados = itens.filter((i) => i.esperado === SIM && i.contado_em).length;
+  atualizar('PatrimonioInventarios', inv);
+}
+
+/**
+ * Conta um coletor pelo número de série. Resultado:
+ * ok, repetido, fora (cadastrado, mas baixado) ou nao_cadastrado.
+ */
+function acaoPatrimonioInventarioContar(d, u) {
+  const serie = normalizarSerie(d.serie);
+  if (!serie) throw new ErroApp('DADOS_INVALIDOS', 'Informe o número de série.');
+  return comTrava(() => {
+    const inv = inventarioEmAndamento(d.id);
+    const itens = itensDoInventario(inv.id);
+    let it = itens.find((i) => i.serie === serie);
+    let resultado = 'ok';
+    if (it && it.contado_em) {
+      resultado = 'repetido';
+    } else if (it) {
+      it.contado_em = agoraISO();
+      it.contado_por = u.nome;
+      it.resultado = 'contado';
+      it.justificativa = '';
+      atualizar('PatrimonioInventarioItens', it);
+    } else {
+      const cad = ler('Patrimonio').find((i) => i.serie === serie);
+      resultado = cad ? 'fora' : 'nao_cadastrado';
+      it = {
+        inventario_id: inv.id, serie: serie, equipamento: cad ? [cad.marca, cad.modelo].filter(Boolean).join(' ') : '',
+        situacao_sistema: cad ? cad.situacao : '', com_quem: '', esperado: NAO, contado_em: agoraISO(), contado_por: u.nome,
+        resultado: resultado, justificativa: '',
+      };
+      inserir('PatrimonioInventarioItens', [it]);
+      itens.push(it);
+    }
+    contarInventario(inv, itens);
+    return { resultado: resultado, item: itemInventario(it), contados: Number(inv.contados), esperados: Number(inv.esperados) };
+  });
+}
+
+/** Desfaz uma contagem feita por engano. */
+function acaoPatrimonioInventarioDesfazer(d) {
+  const serie = normalizarSerie(d.serie);
+  return comTrava(() => {
+    const inv = inventarioEmAndamento(d.id);
+    const itens = itensDoInventario(inv.id);
+    const it = itens.find((i) => i.serie === serie);
+    if (!it || !it.contado_em) throw new ErroApp('NAO_ENCONTRADO', 'Este coletor não foi contado neste inventário.');
+    if (it.esperado === SIM) {
+      Object.assign(it, { contado_em: '', contado_por: '', resultado: '' });
+      atualizar('PatrimonioInventarioItens', it);
+    } else {
+      // Leitura fora da lista: some da contagem (a linha fica vazia e é ignorada)
+      Object.assign(it, { inventario_id: 'removido:' + inv.id, resultado: 'removido' });
+      atualizar('PatrimonioInventarioItens', it);
+    }
+    contarInventario(inv, itensDoInventario(inv.id));
+    return true;
+  });
+}
+
+function acaoPatrimonioInventarioJustificar(d) {
+  const serie = normalizarSerie(d.serie);
+  const just = texto(d.justificativa).trim().slice(0, 200);
+  return comTrava(() => {
+    const inv = inventarioEmAndamento(d.id);
+    const it = itensDoInventario(inv.id).find((i) => i.serie === serie && i.esperado === SIM);
+    if (!it) throw new ErroApp('NAO_ENCONTRADO', 'Coletor fora deste inventário.');
+    if (it.contado_em) throw new ErroApp('DADOS_INVALIDOS', 'Este coletor já foi contado: não precisa de justificativa.');
+    it.justificativa = just;
+    atualizar('PatrimonioInventarioItens', it);
+    return itemInventario(it);
+  });
+}
+
+function acaoPatrimonioInventarioConcluir(d, u) {
+  return comTrava(() => {
+    const inv = inventarioEmAndamento(d.id);
+    const itens = itensDoInventario(inv.id);
+    const faltam = itens.filter((i) => i.esperado === SIM && !i.contado_em && !i.justificativa);
+    if (faltam.length) {
+      throw new ErroApp('DADOS_INVALIDOS', 'Justifique os coletores não contados: ' + faltam.slice(0, 5).map((i) => i.serie).join(', ') + (faltam.length > 5 ? ' e mais ' + (faltam.length - 5) : '') + '.');
+    }
+    itens.filter((i) => i.esperado === SIM && !i.contado_em).forEach((i) => { i.resultado = 'nao_contado'; });
+    regravar('PatrimonioInventarioItens', itens.filter((i) => i.resultado === 'nao_contado'));
+    Object.assign(inv, {
+      situacao: 'concluido', concluido_em: agoraISO(), concluido_por: u.nome, obs: texto(d.obs).trim().slice(0, 500),
+      contados: itens.filter((i) => i.esperado === SIM && i.contado_em).length,
+      divergencias: itens.filter((i) => i.resultado === 'nao_contado' || i.esperado !== SIM).length,
+    });
+    atualizar('PatrimonioInventarios', inv);
+    return acaoPatrimonioInventario({ id: inv.id });
+  });
+}
+
+function acaoPatrimonioInventarioCancelar(d, u) {
+  return comTrava(() => {
+    const inv = inventarioEmAndamento(d.id);
+    Object.assign(inv, { situacao: 'cancelado', concluido_em: agoraISO(), concluido_por: u.nome, obs: texto(d.obs).trim().slice(0, 500) });
+    atualizar('PatrimonioInventarios', inv);
+    return true;
   });
 }
 

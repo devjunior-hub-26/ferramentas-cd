@@ -9,6 +9,7 @@ import { $, $$, esc, toast, iniciarAbas, abrirModal, dataHora } from '../../asse
 import { icone } from '../../assets/js/icones.js';
 import { lerCodigo } from './leitor.js';
 import { quadroDeAssinatura } from './assinatura.js';
+import { abrirInventario } from './inventario.js';
 
 const perfil = await exigirLogin(['admin']);
 
@@ -393,13 +394,14 @@ function renderModelo() {
   $('#m-texto').value = db.modelo.texto || '';
 }
 $('#m-salvar').addEventListener('click', async (ev) => {
-  ev.currentTarget.disabled = true;
+  const botao = ev.currentTarget;
+  botao.disabled = true;
   try {
     db.modelo = await api('patrimonioSalvarModelo', { empresa: $('#m-empresa').value, texto: $('#m-texto').value });
     renderModelo();
     toast('Modelo salvo. Vale para os próximos termos.', 'sucesso');
   } catch (e) { toast(mensagemErro(e), 'erro', 6000); }
-  ev.currentTarget.disabled = false;
+  botao.disabled = false;
 });
 $('#m-padrao').addEventListener('click', async () => {
   if (!confirm('Voltar ao texto padrão do termo? O texto atual do modelo será trocado.')) return;
@@ -410,5 +412,5 @@ $('#m-padrao').addEventListener('click', async () => {
   } catch (e) { toast(mensagemErro(e), 'erro', 6000); }
 });
 
-iniciarAbas($('#abas'));
+iniciarAbas($('#abas'), (aba) => { if (aba === 'inventario') abrirInventario(); });
 carregar();

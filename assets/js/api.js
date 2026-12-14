@@ -32,7 +32,7 @@ const MINUTO = 60000;
 const VALE_POR = {
   versao: 60 * MINUTO, eu: 5 * MINUTO, minhaEquipe: 5 * MINUTO, minhasLeituras: 2 * MINUTO,
   painelOpcoes: 5 * MINUTO, painelDados: 2 * MINUTO, lerConfig: 5 * MINUTO, adminListar: 5 * MINUTO,
-  acessosDados: 5 * MINUTO, patrimonioDados: 5 * MINUTO, patrimonioTermo: 5 * MINUTO, expedicaoDados: 5 * MINUTO, conferenciaDados: 5 * MINUTO,
+  acessosDados: 5 * MINUTO, patrimonioDados: 5 * MINUTO, patrimonioTermo: 5 * MINUTO, patrimonioInventario: 5 * MINUTO, expedicaoDados: 5 * MINUTO, conferenciaDados: 5 * MINUTO,
 };
 // Ações que não guardam resposta nem mudam o que as outras telas mostram
 const SO_CONSULTA = ['conferirLeitura', 'leiturasEquipe', 'existentes967',
@@ -42,6 +42,9 @@ const MUDA_SO = {
   conferenciaSalvar: ['conferenciaDados'],
   expedicaoSalvar: ['expedicaoDados'],
   expedicaoSalvarDia: ['expedicaoDados'],
+  patrimonioInventarioContar: ['patrimonioInventario'],
+  patrimonioInventarioDesfazer: ['patrimonioInventario'],
+  patrimonioInventarioJustificar: ['patrimonioInventario'],
 };
 
 function memoria() {

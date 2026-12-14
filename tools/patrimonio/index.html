@@ -20,6 +20,7 @@
   <nav class="abas" id="abas" role="tablist">
     <button data-aba="coletores" role="tab">Coletores</button>
     <button data-aba="termos" role="tab">Termos</button>
+    <button data-aba="inventario" role="tab">Inventário</button>
   </nav>
 
   <main class="conteudo">
@@ -78,7 +79,81 @@
         <div class="btns"><button class="btn" type="button" id="m-salvar">Salvar modelo</button><button class="btn secundario" type="button" id="m-padrao">Voltar ao texto padrão</button></div>
       </details>
     </section>
+
+    <!-- INVENTÁRIO -->
+    <section id="aba-inventario" hidden>
+      <p class="carregando" id="inv-carregando">Carregando…</p>
+
+      <!-- Nenhum inventário aberto -->
+      <div class="cartao" id="inv-sem" hidden>
+        <h2>Inventário de coletores</h2>
+        <p class="suave">Ao abrir, o sistema gera o número do documento e guarda a lista dos coletores cadastrados (menos os baixados). Depois, conte um por um pelo código de barras do número de série.</p>
+        <button class="btn" type="button" id="inv-abrir">Abrir inventário</button>
+      </div>
+
+      <!-- Inventário em andamento -->
+      <div id="inv-aberto" hidden>
+        <div class="cartao destaque inv-topo">
+          <div>
+            <small class="suave">Documento</small>
+            <strong class="inv-numero" id="inv-numero"></strong>
+            <small class="suave" id="inv-quem"></small>
+          </div>
+          <div class="inv-tempo"><small class="suave">Duração</small><strong id="inv-tempo">0min</strong></div>
+        </div>
+        <div class="kpis" id="inv-kpis"></div>
+        <div class="inv-barra"><span id="inv-barra"></span></div>
+
+        <div class="cartao inv-leitura">
+          <label for="inv-serie"><b>Contar coletor</b></label>
+          <div class="com-botao">
+            <input id="inv-serie" autocomplete="off" autocapitalize="characters" enterkeyhint="done" placeholder="Bipe ou digite o número de série e Enter">
+            <button class="btn secundario" type="button" id="inv-camera" title="Ler com a câmera, um após o outro" aria-label="Ler com a câmera, um após o outro"></button>
+          </div>
+          <div id="inv-retorno" class="inv-retorno" aria-live="polite"></div>
+        </div>
+
+        <nav class="segmentos" id="inv-listas">
+          <button type="button" data-lista="faltam" aria-pressed="true">Faltam <span id="n-faltam"></span></button>
+          <button type="button" data-lista="contados" aria-pressed="false">Contados <span id="n-contados"></span></button>
+          <button type="button" data-lista="fora" aria-pressed="false">Fora da lista <span id="n-fora"></span></button>
+        </nav>
+        <div class="tabela-wrap"><table class="tabela">
+          <thead id="inv-cab"></thead>
+          <tbody id="tb-inv"></tbody>
+        </table></div>
+
+        <div class="cartao mt">
+          <div class="campo"><label for="inv-obs">Observação do inventário</label><textarea id="inv-obs" rows="2" maxlength="500" placeholder="Opcional. Aparece no documento impresso."></textarea></div>
+          <div class="btns">
+            <button class="btn sucesso" type="button" id="inv-concluir">Concluir inventário</button>
+            <button class="btn secundario" type="button" id="inv-cancelar">Cancelar inventário</button>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="mt">Inventários anteriores</h3>
+      <div class="tabela-wrap"><table class="tabela">
+        <thead><tr><th>Documento</th><th>Aberto em</th><th>Duração</th><th class="num">Apurados</th><th class="num">Divergências</th><th>Situação</th><th></th></tr></thead>
+        <tbody id="tb-inventarios"><tr><td colspan="7" class="vazio">Carregando…</td></tr></tbody>
+      </table></div>
+    </section>
   </main>
+
+  <!-- Justificativa escrita (opção "Outro motivo") -->
+  <dialog class="modal" id="dlg-justificar">
+    <form method="dialog">
+      <div class="modal-topo">Por que não foi contado?</div>
+      <div class="modal-corpo">
+        <p id="jus-serie"></p>
+        <div class="campo"><label for="jus-texto">Justificativa</label><input id="jus-texto" name="texto" required minlength="5" maxlength="200" placeholder="Ex.: emprestado para a unidade 2"></div>
+      </div>
+      <div class="modal-rodape">
+        <button type="button" class="btn secundario" data-cancelar>Cancelar</button>
+        <button type="submit" class="btn">Salvar</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Cadastro ou edição de um coletor -->
   <dialog class="modal" id="dlg-item">
