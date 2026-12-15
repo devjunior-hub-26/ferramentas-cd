@@ -65,7 +65,36 @@ const fila = [];
 let enviando = false;
 let estado = null;
 let leitor = null;
-const lidosNaCamera = new Set();
+let ultimoLido = { texto: '', tempo: 0 };
+const enviandoAgora = new Set(); // códigos lidos que o servidor ainda está conferindo
+const CH_CAMERA = 'cd-paletes-camera';
+
+// Bipe + vibração na hora da leitura (igual à expedição)
+let audioCtx = null;
+function som(tipo) {
+  try {
+    audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const notas = { ok: [[1046, 0.12]], alerta: [[660, 0.15], [660, 0.15]], erro: [[220, 0.2], [170, 0.3]] }[tipo];
+    let t = audioCtx.currentTime;
+    for (const [freq, dur] of notas) {
+      const osc = audioCtx.createOscillator();
+      const ganho = audioCtx.createGain();
+      osc.type = tipo === 'erro' ? 'square' : 'sine';
+      osc.frequency.value = freq;
+      ganho.gain.setValueAtTime(0.3, t);
+      ganho.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(ganho).connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + dur);
+      t += dur + 0.05;
+    }
+  } catch { /* sem áudio */ }
+  navigator.vibrate?.({ ok: [90], alerta: [150, 80, 150], erro: [300, 100, 300] }[tipo]);
+}
+document.addEventListener('pointerdown', () => {
+  try { audioCtx ??= new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch { /* ignora */ }
+}, { once: true });
 
 function retorno(tipo, msg) {
   $('#cap-retorno').innerHTML = `<div class="aviso ${tipo}">${esc(msg)}</div>`;
@@ -83,8 +112,9 @@ function renderCaptura() {
     $('#cap-conta').textContent = `${capt}/${s.paletes}`;
     $('#cap-barra').style.width = `${Math.round((capt / s.paletes) * 100)}%`;
     $('#cap-paletes').innerHTML = s.itens.map((p) => {
-      const cls = p.situacao === 'capturado' ? (p.usuario_nome === perfil.nome ? 'meu' : 'outro') : p.situacao === 'baixado' ? 'baixa' : '';
-      const tit = p.situacao === 'capturado' ? `Capturado por ${p.usuario_nome}` : p.situacao === 'baixado' ? 'Baixa' : 'Falta';
+      const conferindo = p.situacao !== 'capturado' && enviandoAgora.has(`${s.numero}-${dois(p.palete)}`);
+      const cls = conferindo ? 'meu enviando' : p.situacao === 'capturado' ? (p.usuario_nome === perfil.nome ? 'meu' : 'outro') : p.situacao === 'baixado' ? 'baixa' : '';
+      const tit = conferindo ? 'Lido, conferindo' : p.situacao === 'capturado' ? `Capturado por ${p.usuario_nome}` : p.situacao === 'baixado' ? 'Baixa' : 'Falta';
       return `<span class="chip ${cls}" title="${esc(tit)}">${dois(p.palete)}</span>`;
     }).join('');
   }
@@ -109,12 +139,16 @@ function capturar(texto) {
   const codigo = String(texto || '').trim().toUpperCase();
   if (!codigo) return;
   const m = codigo.match(/PAL-\d{4}-\d{5}-\d{2}/);
-  if (!m) { retorno('erro', 'Esta não é uma etiqueta de palete do sistema.'); navigator.vibrate?.([80, 60, 80]); return; }
-  if (fila.includes(m[0])) { retorno('alerta', `${m[0]} já está sendo enviado.`); return; }
+  if (!m) { retorno('erro', 'Esta não é uma etiqueta de palete do sistema.'); som('erro'); return; }
+  if (fila.includes(m[0])) { retorno('alerta', `${m[0]} já foi lido e está sendo conferido.`); som('alerta'); return; }
   const ja = estado?.atual?.itens.find((p) => `${estado.atual.numero}-${dois(p.palete)}` === m[0] && p.situacao === 'capturado');
-  if (ja) { retorno('alerta', `O palete ${dois(ja.palete)}/${dois(ja.total)} já foi capturado por ${ja.usuario_nome}.`); navigator.vibrate?.([80, 60, 80]); return; }
+  if (ja) { retorno('alerta', `O palete ${dois(ja.palete)}/${dois(ja.total)} já foi capturado por ${ja.usuario_nome}.`); som('alerta'); return; }
+  // Confirma a leitura na hora; o servidor confere em segundo plano
   fila.push(m[0]);
-  retorno('info', `Enviando ${m[0]}…`);
+  enviandoAgora.add(m[0]);
+  som('ok');
+  retorno('info', `Palete ${m[0].slice(-2)} lido (${m[0]}). Conferindo…`);
+  renderCaptura();
   enviarFila();
 }
 
@@ -126,7 +160,7 @@ async function enviarFila() {
     try {
       const r = await api('palCapturar', { codigo, ini: inicioDoDia(hojeISO()) });
       estado = r;
-      navigator.vibrate?.(120);
+      enviandoAgora.delete(codigo);
       const p = r.capturado;
       retorno('sucesso', r.concluiu
         ? `Palete ${dois(p.palete)}/${dois(p.total)} capturado. Sequência ${r.sequencia.numero} concluída!`
@@ -138,10 +172,13 @@ async function enviarFila() {
         await new Promise((r) => setTimeout(r, 4000));
         continue;
       }
-      navigator.vibrate?.([80, 60, 80, 60, 80]);
+      enviandoAgora.delete(codigo);
+      som('erro');
       let msg = mensagemErro(e);
+      if (!msg.includes(codigo)) msg = `${codigo}: ${msg}`;
       if (e.codigo === 'JA_CAPTURADO' && e.detalhe?.capturado_em) msg += ` (${dataHora(e.detalhe.capturado_em)})`;
       retorno('erro', msg);
+      renderCaptura();
     }
     fila.shift();
   }
@@ -160,42 +197,71 @@ campo.addEventListener('keydown', (ev) => {
 // na frente da câmera é lida uma vez só enquanto a câmera estiver aberta.
 async function abrirCamera() {
   if (leitor) return;
-  lidosNaCamera.clear();
+  try { localStorage.setItem(CH_CAMERA, '1'); } catch { /* sem armazenamento */ }
   const msg = $('#cap-leitor-msg');
   $('#cap-camera-area').hidden = false;
   msg.textContent = 'Abrindo a câmera…';
   if (typeof Html5Qrcode === 'undefined') { msg.textContent = 'O leitor da câmera não carregou (sem internet). Use o bipador.'; return; }
-  leitor = new Html5Qrcode('cap-leitor', { verbose: false, formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE] });
+  // Usa o leitor nativo do aparelho quando existe (Android/Chrome): bem mais rápido
+  const l = new Html5Qrcode('cap-leitor', {
+    verbose: false,
+    formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+    experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+  });
+  leitor = l;
   try {
-    await leitor.start(
+    await l.start(
       { facingMode: 'environment' },
-      { fps: 12, aspectRatio: 1, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.8); return { width: s, height: s }; } },
+      { fps: 15, aspectRatio: 1, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.8); return { width: s, height: s }; } },
       (texto) => {
-        if (lidosNaCamera.has(texto)) return;
-        lidosNaCamera.add(texto);
+        // A mesma etiqueta parada na frente da câmera é lida uma vez só
+        const agora = Date.now();
+        if (texto === ultimoLido.texto && agora - ultimoLido.tempo < 3000) return;
+        ultimoLido = { texto, tempo: agora };
         capturar(texto);
       },
       () => {},
     );
+    // Fechada enquanto abria (troca de aba, tela bloqueada): solta a câmera
+    if (leitor !== l) { await pararLeitor(l); return; }
     msg.textContent = 'Aponte para o QR Code da etiqueta. A câmera continua aberta para o próximo palete.';
   } catch (e) {
     console.warn(e);
+    if (leitor !== l) return;
     msg.textContent = 'Não foi possível abrir a câmera. Permita o uso da câmera nas configurações do navegador e tente de novo.';
-    try { leitor.clear(); } catch { /* nada */ }
+    try { l.clear(); } catch { /* nada */ }
     leitor = null;
   }
+}
+async function pararLeitor(l) {
+  try { await l.stop(); } catch { /* já parada */ }
+  try { l.clear(); } catch { /* nada */ }
+  // Garante que o aparelho solte a câmera, mesmo se a parada acima falhar
+  document.querySelectorAll('#cap-leitor video').forEach((v) => v.srcObject?.getTracks().forEach((t) => t.stop()));
 }
 async function fecharCamera() {
   const l = leitor;
   leitor = null;
   $('#cap-camera-area').hidden = true;
-  if (!l) return;
-  try { await l.stop(); } catch { /* já parada */ }
-  try { l.clear(); } catch { /* nada */ }
+  if (l) await pararLeitor(l);
 }
-$('#cap-camera').addEventListener('click', () => (leitor ? fecharCamera() : abrirCamera()));
-$('#cap-camera-parar').addEventListener('click', () => { fecharCamera(); campo.focus(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) fecharCamera(); });
+$('#cap-camera').addEventListener('click', () => {
+  if (!leitor) { abrirCamera(); return; }
+  try { localStorage.removeItem(CH_CAMERA); } catch { /* sem armazenamento */ }
+  fecharCamera();
+});
+$('#cap-camera-parar').addEventListener('click', () => {
+  try { localStorage.removeItem(CH_CAMERA); } catch { /* sem armazenamento */ }
+  fecharCamera();
+  campo.focus();
+});
+// Quem usa a câmera não precisa tocar no botão toda vez: ela abre sozinha na aba Capturar
+const querCamera = () => { try { return localStorage.getItem(CH_CAMERA) === '1'; } catch { return false; } };
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) fecharCamera();
+  else if (abaAtual === 'capturar' && querCamera()) abrirCamera();
+});
+let abaAtual = '';
 
 // ---------------------------------------------------------------
 // GERAR ETIQUETAS
@@ -488,7 +554,8 @@ $('#c-salvar').addEventListener('click', async (ev) => {
 const abertas = new Set();
 iniciarAbas($('#abas'), (aba) => {
   if (aba !== 'capturar') fecharCamera();
-  if (aba === 'capturar') { carregarCaptura(); setTimeout(() => campo.focus(), 50); }
+  abaAtual = aba;
+  if (aba === 'capturar') { carregarCaptura(); if (querCamera()) abrirCamera(); else setTimeout(() => campo.focus(), 50); }
   if (abertas.has(aba)) return;
   abertas.add(aba);
   if (aba === 'etiquetas') buscarCarregamentos();

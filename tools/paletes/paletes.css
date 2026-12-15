@@ -26,6 +26,8 @@
 .chip { min-width: 40px; padding: 6px 0; text-align: center; border-radius: 8px; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--branco); color: var(--texto-suave); border: 1px dashed #B8C0CF; }
 .chip.meu { background: var(--sucesso); color: #fff; border: 1px solid var(--sucesso); }
 .chip.outro { background: var(--sucesso-fundo); color: var(--sucesso); border: 1px solid transparent; }
+.chip.enviando { opacity: .6; animation: piscar 1s ease-in-out infinite; }
+@keyframes piscar { 50% { opacity: .35; } }
 .chip.baixa { background: #E9EBF1; color: var(--texto-suave); border: 1px solid transparent; text-decoration: line-through; }
 .cap-dica { margin: 12px 0 0; font-size: .85rem; }
 
