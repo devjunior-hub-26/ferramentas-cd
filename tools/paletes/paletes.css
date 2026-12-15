@@ -6,7 +6,9 @@
 .com-botao > .btn { flex: none; padding: 0 14px; }
 .com-botao > .btn svg { width: 22px; height: 22px; }
 
-.leitor-camera { width: 100%; aspect-ratio: 4 / 3; background: #000; border-radius: var(--raio-p); overflow: hidden; }
+.cap-camera { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.cap-camera p { margin: 0; }
+.leitor-camera { width: 100%; max-width: 420px; margin: 0 auto; aspect-ratio: 1; background: #000; border-radius: var(--raio-p); overflow: hidden; }
 .leitor-camera video { width: 100% !important; height: 100% !important; object-fit: cover; }
 
 /* Captura */
@@ -33,6 +35,10 @@
 .linha-marcada { background: var(--cor-clara) !important; }
 .gerar { scroll-margin-top: 90px; }
 .gerar h2 { margin-top: 0; }
+.grade-gerar { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px 12px; }
+.grade-gerar .campo { margin-bottom: 0; }
+@media (max-width: 520px) { .grade-gerar { grid-template-columns: 1fr 1fr; } .grade-gerar .campo:first-child { grid-column: 1 / -1; } }
+.sem-margem { margin-top: 0; }
 .opcoes { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
 .opcoes label { display: flex; align-items: center; gap: 8px; font-size: .9rem; cursor: pointer; }
 .opcoes input { width: 18px; height: 18px; }
@@ -41,9 +47,13 @@
 
 /* Etiqueta (tela e papel) */
 .etq { width: 98mm; height: 98mm; padding: 2mm; display: flex; flex-direction: column; align-items: center; background: #fff; color: #111; overflow: hidden; font-family: Arial, sans-serif; box-sizing: border-box; }
-.etq-cab { width: 100%; display: grid; grid-template-columns: 1fr 1fr; border: 2px solid #222; border-radius: 3px; overflow: hidden; flex-shrink: 0; }
+.etq-cab { width: 100%; display: grid; grid-template-columns: repeat(6, 1fr); border: 2px solid #222; border-radius: 3px; overflow: hidden; flex-shrink: 0; }
 .etq-cel { padding: 1px 4px; text-align: center; border: 1px solid #ccc; line-height: 1.1; }
+.etq-data, .etq-palete { grid-column: span 3; }
+.etq-box { grid-column: span 2; }
+.etq-carg { grid-column: span 4; }
 .etq-cel.inteira { grid-column: 1 / -1; }
+.etq-box .etq-val { font-size: 24pt; color: #111; }
 .etq-rot { display: block; font-size: 8pt; color: #555; text-transform: uppercase; line-height: 1.2; }
 .etq-val { display: block; font-size: 21pt; font-weight: 900; color: #111; line-height: 1.1; white-space: nowrap; }
 .etq-data .etq-val { font-size: 18pt; letter-spacing: -0.3pt; }

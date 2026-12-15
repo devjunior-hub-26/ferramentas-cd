@@ -6,8 +6,9 @@ import { $, esc } from '../../assets/js/ui.js';
 const dois = (n) => String(n).padStart(2, '0');
 const dataCurta = (iso) => new Date(iso).toLocaleDateString('pt-BR');
 
-function tamanhoCarregamentos(lista) {
+function tamanhoCarregamentos(lista, estreito) {
   const t = lista.join(' / ').length;
+  if (estreito) return t > 40 ? 'carg-mini' : t > 16 ? 'carg-menor' : '';
   return t > 60 ? 'carg-mini' : t > 28 ? 'carg-menor' : '';
 }
 
@@ -31,7 +32,8 @@ export function montarEtiquetas(seq, opcoes = {}) {
           <div class="etq-cel etq-data"><span class="etq-rot">Data</span><span class="etq-val">${data}</span></div>
           <div class="etq-cel etq-palete"><span class="etq-rot">Palete</span><span class="etq-val">${pal}</span></div>
           <div class="etq-cel etq-destino inteira"><span class="etq-rot">Destino</span><span class="etq-val${destinoLongo}">${esc(seq.destino)}</span></div>
-          <div class="etq-cel etq-carg inteira"><span class="etq-rot">Carregamento${seq.carregamentos.length > 1 ? 's' : ''}</span><span class="etq-val ${tamanhoCarregamentos(seq.carregamentos)}">${esc(carg)}</span></div>
+          ${seq.box ? `<div class="etq-cel etq-box"><span class="etq-rot">Box</span><span class="etq-val">${esc(seq.box)}</span></div>` : ''}
+          <div class="etq-cel etq-carg${seq.box ? '' : ' inteira'}"><span class="etq-rot">Carregamento${seq.carregamentos.length > 1 ? 's' : ''}</span><span class="etq-val ${tamanhoCarregamentos(seq.carregamentos, !!seq.box)}">${esc(carg)}</span></div>
         </div>
         <div class="etq-qr" data-codigo="${esc(codigo)}"></div>
         <div class="etq-codigo">${esc(codigo)}</div>
@@ -39,7 +41,7 @@ export function montarEtiquetas(seq, opcoes = {}) {
     if (opcoes.numeroGrande) {
       html += `
       <div class="etq etq-numero">
-        ${opcoes.ref ? `<div class="etq-ref">${esc(seq.destino)} • ${esc(carg)} • ${pal}</div>` : ''}
+        ${opcoes.ref ? `<div class="etq-ref">${esc(seq.destino)}${seq.box ? ` • BOX ${esc(seq.box)}` : ''} • ${esc(carg)} • ${pal}</div>` : ''}
         <div class="etq-gigante ${i > 9 ? 'dig-2' : 'dig-1'}">${i}</div>
       </div>`;
     }

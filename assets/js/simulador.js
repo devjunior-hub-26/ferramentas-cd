@@ -70,6 +70,7 @@ class Faixa {
 class Aba {
   constructor(nome) { this.nome = nome; this.linhas = dados.abas[nome]; }
   getLastRow() { return this.linhas.length; }
+  getLastColumn() { return Math.max(0, ...this.linhas.map((l) => l.length)); }
   getMaxRows() { return Math.max(1000, this.linhas.length); }
   insertRowsAfter() {}
   setFrozenRows() {}

@@ -10,7 +10,6 @@ import { api } from '../../assets/js/api.js';
 import { $, $$, esc, toast, iniciarAbas, dataHora, numero, hojeISO, inicioDoDia, inicioDoDiaSeguinte } from '../../assets/js/ui.js';
 import { icone } from '../../assets/js/icones.js';
 import { MENU, itemLiberado } from '../../assets/js/tools.js';
-import { lerCodigo } from '../patrimonio/leitor.js';
 import { montarEtiquetas, desenharQRs, imprimirEtiquetas } from './etiquetas.js';
 
 const perfil = await exigirLogin(['admin', 'lider', 'carregador']);
@@ -65,7 +64,8 @@ function imprimir(seq, so) {
 const fila = [];
 let enviando = false;
 let estado = null;
-let camera = false;
+let leitor = null;
+const lidosNaCamera = new Set();
 
 function retorno(tipo, msg) {
   $('#cap-retorno').innerHTML = `<div class="aviso ${tipo}">${esc(msg)}</div>`;
@@ -79,7 +79,7 @@ function renderCaptura() {
   if (s) {
     const capt = s.itens.filter((p) => p.situacao === 'capturado').length;
     $('#cap-numero').textContent = s.numero;
-    $('#cap-carg').textContent = `${s.destino} · ${s.carregamentos.join(', ')}`;
+    $('#cap-carg').textContent = `${s.destino}${s.box ? ` · Box ${s.box}` : ''} · ${s.carregamentos.join(', ')}`;
     $('#cap-conta').textContent = `${capt}/${s.paletes}`;
     $('#cap-barra').style.width = `${Math.round((capt / s.paletes) * 100)}%`;
     $('#cap-paletes').innerHTML = s.itens.map((p) => {
@@ -156,18 +156,46 @@ campo.addEventListener('keydown', (ev) => {
   campo.value = '';
   capturar(v);
 });
-$('#cap-camera').addEventListener('click', async () => {
-  if (camera) return;
-  camera = true;
+// Câmera: fica aberta e lê um QR Code atrás do outro. A mesma etiqueta parada
+// na frente da câmera é lida uma vez só enquanto a câmera estiver aberta.
+async function abrirCamera() {
+  if (leitor) return;
+  lidosNaCamera.clear();
+  const msg = $('#cap-leitor-msg');
+  $('#cap-camera-area').hidden = false;
+  msg.textContent = 'Abrindo a câmera…';
+  if (typeof Html5Qrcode === 'undefined') { msg.textContent = 'O leitor da câmera não carregou (sem internet). Use o bipador.'; return; }
+  leitor = new Html5Qrcode('cap-leitor', { verbose: false, formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE] });
   try {
-    for (;;) {
-      const t = await lerCodigo('Aponte a câmera para o QR Code da etiqueta. Toque em Parar para sair.');
-      if (!t) break;
-      capturar(t);
-      await new Promise((r) => setTimeout(r, 600));
-    }
-  } finally { camera = false; campo.focus(); }
-});
+    await leitor.start(
+      { facingMode: 'environment' },
+      { fps: 12, aspectRatio: 1, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.8); return { width: s, height: s }; } },
+      (texto) => {
+        if (lidosNaCamera.has(texto)) return;
+        lidosNaCamera.add(texto);
+        capturar(texto);
+      },
+      () => {},
+    );
+    msg.textContent = 'Aponte para o QR Code da etiqueta. A câmera continua aberta para o próximo palete.';
+  } catch (e) {
+    console.warn(e);
+    msg.textContent = 'Não foi possível abrir a câmera. Permita o uso da câmera nas configurações do navegador e tente de novo.';
+    try { leitor.clear(); } catch { /* nada */ }
+    leitor = null;
+  }
+}
+async function fecharCamera() {
+  const l = leitor;
+  leitor = null;
+  $('#cap-camera-area').hidden = true;
+  if (!l) return;
+  try { await l.stop(); } catch { /* já parada */ }
+  try { l.clear(); } catch { /* nada */ }
+}
+$('#cap-camera').addEventListener('click', () => (leitor ? fecharCamera() : abrirCamera()));
+$('#cap-camera-parar').addEventListener('click', () => { fecharCamera(); campo.focus(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) fecharCamera(); });
 
 // ---------------------------------------------------------------
 // GERAR ETIQUETAS
@@ -238,6 +266,7 @@ function renderSelecao() {
 $('#e-buscar').addEventListener('click', buscarCarregamentos);
 $('#e-busca').addEventListener('input', renderCarregamentos);
 $('#e-situacao').addEventListener('change', renderCarregamentos);
+$('#e-box').addEventListener('input', (ev) => { ev.target.value = ev.target.value.toUpperCase(); });
 $('#e-destino').addEventListener('input', (ev) => {
   ev.target.value = ev.target.value.toUpperCase();
   ev.target.dataset.editado = ev.target.value ? '1' : '';
@@ -258,19 +287,23 @@ $('#e-btn-gerar').addEventListener('click', async (ev) => {
   const botao = ev.currentTarget;
   const nums = carregs.filter((c) => marcados.has(c.numero)).map((c) => c.numero);
   const destino = $('#e-destino').value.trim().toUpperCase();
+  const box = $('#e-box').value.trim().toUpperCase();
   const qtd = Number($('#e-qtd').value);
   if (!nums.length) return;
   if (!destino) { toast('Informe o destino que vai na etiqueta.', 'erro'); $('#e-destino').focus(); return; }
+  if (!box) { toast('Informe o box.', 'erro'); $('#e-box').focus(); return; }
   if (!Number.isInteger(qtd) || qtd < 1 || qtd > 99) { toast('A quantidade de paletes deve ser de 1 a 99.', 'erro'); return; }
-  if (!confirm(`Gerar ${qtd} etiqueta(s) para ${destino}?\nCarregamento(s): ${nums.join(', ')}`)) return;
+  if (!confirm(`Gerar ${qtd} etiqueta(s) para ${destino}, box ${box}?\nCarregamento(s): ${nums.join(', ')}`)) return;
   botao.disabled = true;
   try {
-    const seq = await api('palGerar', { carregamentos: nums, destino, paletes: qtd });
+    const seq = await api('palGerar', { carregamentos: nums, destino, box, paletes: qtd });
     ultima = seq;
     marcados.clear();
     $('#e-destino').value = '';
     $('#e-destino').dataset.editado = '';
+    $('#e-box').value = '';
     mostrarUltima();
+    window.scrollTo(0, 0);
     toast(`Sequência ${seq.numero} gerada.`, 'sucesso');
     imprimir(seq);
     buscarCarregamentos();
@@ -284,7 +317,7 @@ function mostrarUltima() {
   if (!ultima) return;
   $('#e-ultima').hidden = false;
   $('#e-ult-numero').textContent = ultima.numero;
-  $('#e-ult-info').textContent = `${ultima.destino} · ${ultima.paletes} palete(s) · ${ultima.carregamentos.join(', ')}`;
+  $('#e-ult-info').textContent = `${ultima.destino} · Box ${ultima.box} · ${ultima.paletes} palete(s) · ${ultima.carregamentos.join(', ')}`;
   $('#e-previa').innerHTML = montarEtiquetas(ultima, { ...opcoesImpressao(), so: [1] });
   desenharQRs($('#e-previa'));
 }
@@ -320,7 +353,7 @@ function renderSequencias() {
     <tr>
       <td data-label="Sequência"><b>${esc(s.numero)}</b></td>
       <td data-label="Gerada em">${dataHora(s.criado_em)}<br><small class="suave">${esc(s.criado_por)}</small></td>
-      <td data-label="Destino">${esc(s.destino)}</td>
+      <td data-label="Destino">${esc(s.destino)}${s.box ? `<br><small class="suave">Box ${esc(s.box)}</small>` : ''}</td>
       <td data-label="Carregamentos">${esc(s.carregamentos.join(', '))}</td>
       <td data-label="Capturados" class="num">${s.capturados}/${s.paletes}</td>
       <td data-label="Situação">${SITUACAO[s.situacao] || esc(s.situacao)}${s.obs ? `<br><small class="suave">${esc(s.obs)}</small>` : ''}</td>
@@ -344,7 +377,7 @@ async function verSequencia(id) {
   } catch (e) { toast(erroServidor(e), 'erro'); return; }
   const s = seqAberta;
   $('#dseq-titulo').textContent = `Sequência ${s.numero}`;
-  $('#dseq-info').textContent = `${s.destino} · carregamento(s) ${s.carregamentos.join(', ')} · gerada em ${dataHora(s.criado_em)} por ${s.criado_por}`;
+  $('#dseq-info').textContent = `${s.destino}${s.box ? ` · box ${s.box}` : ''} · carregamento(s) ${s.carregamentos.join(', ')} · gerada em ${dataHora(s.criado_em)} por ${s.criado_por}`;
   const SIT = { capturado: '<span class="selo sucesso">Capturado</span>', baixado: '<span class="selo neutro">Baixa</span>', pendente: '<span class="selo alerta">Falta</span>' };
   $('#tb-dseq').innerHTML = s.itens.map((p) => `
     <tr>
@@ -454,6 +487,7 @@ $('#c-salvar').addEventListener('click', async (ev) => {
 // ---------------------------------------------------------------
 const abertas = new Set();
 iniciarAbas($('#abas'), (aba) => {
+  if (aba !== 'capturar') fecharCamera();
   if (aba === 'capturar') { carregarCaptura(); setTimeout(() => campo.focus(), 50); }
   if (abertas.has(aba)) return;
   abertas.add(aba);

@@ -23,7 +23,7 @@ const LOGIN_INICIAL_ADMIN = 'TROQUE-ESTE-LOGIN';
 const SENHA_INICIAL_ADMIN = 'TROQUE-ESTA-SENHA';
 
 // Mostrada no rodapé do app. Aumente sempre que este arquivo mudar.
-const VERSAO_SERVIDOR = 'v3.11.0';
+const VERSAO_SERVIDOR = 'v3.12.0';
 
 const DIAS_SESSAO = 60;         // por quanto tempo o celular fica logado
 const MAX_TENTATIVAS_LOGIN = 5;  // erros seguidos antes de bloquear por 5 minutos
@@ -52,7 +52,7 @@ const TABELAS = {
   PatrimonioInventarios: ['id', 'numero', 'situacao', 'aberto_em', 'aberto_por', 'concluido_em', 'concluido_por', 'esperados', 'contados', 'divergencias', 'obs'],
   PatrimonioInventarioItens: ['inventario_id', 'serie', 'equipamento', 'situacao_sistema', 'com_quem', 'esperado', 'contado_em', 'contado_por', 'resultado', 'justificativa'],
   // Paletes: sequência de etiquetas (número único), cada etiqueta e cada captura
-  PalSequencias: ['id', 'numero', 'carregamentos', 'destino', 'paletes', 'capturados', 'situacao', 'operadores', 'criado_em', 'criado_por', 'concluido_em', 'obs'],
+  PalSequencias: ['id', 'numero', 'carregamentos', 'destino', 'paletes', 'capturados', 'situacao', 'operadores', 'criado_em', 'criado_por', 'concluido_em', 'obs', 'box'],
   PalPaletes: ['codigo', 'sequencia_id', 'numero', 'palete', 'total', 'situacao', 'capturado_em', 'usuario_id', 'usuario_nome', 'pontos', 'obs'],
   PalCapturas: ['codigo', 'sequencia_id', 'numero', 'destino', 'usuario_id', 'usuario_nome', 'capturado_em', 'pontos'],
   // Aparelhos que recebem o aviso da chamada
@@ -202,6 +202,7 @@ const ACOES = {
 // =====================================================================
 
 let _tabelas = {}; // leitura em memória durante uma requisição
+const _cabecalhoConferido = {};
 
 function aba(nome) {
   const planilha = SpreadsheetApp.getActive();
@@ -212,6 +213,12 @@ function aba(nome) {
     sh = planilha.getSheetByName(nome);
   }
   if (!sh) throw new ErroApp('NAO_INSTALADO', 'A planilha ainda não foi preparada. Rode a função "instalar" no Apps Script.');
+  // Coluna nova no fim de uma aba que já existe: escreve o cabeçalho que falta
+  if (!_cabecalhoConferido[nome]) {
+    _cabecalhoConferido[nome] = true;
+    const cab = TABELAS[nome];
+    if (cab && sh.getLastColumn() < cab.length) sh.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold');
+  }
   return sh;
 }
 
@@ -2115,7 +2122,7 @@ function regraPaletes() {
 
 function registroSequencia(s) {
   return {
-    id: s.id, numero: s.numero, carregamentos: s.carregamentos ? s.carregamentos.split(',') : [], destino: s.destino,
+    id: s.id, numero: s.numero, carregamentos: s.carregamentos ? s.carregamentos.split(',') : [], destino: s.destino, box: s.box || '',
     paletes: Number(s.paletes) || 0, capturados: Number(s.capturados) || 0, situacao: s.situacao,
     criado_em: s.criado_em, criado_por: s.criado_por, concluido_em: s.concluido_em, obs: s.obs,
   };
@@ -2227,6 +2234,8 @@ function acaoPalGerar(d, u) {
   if (nums.some((n) => !RE_NUM20.test(n))) throw new ErroApp('DADOS_INVALIDOS', 'Número de carregamento inválido.');
   const destino = texto(d.destino).trim().toUpperCase().slice(0, 40);
   if (!destino) throw new ErroApp('DADOS_INVALIDOS', 'Informe o destino que vai na etiqueta.');
+  const box = texto(d.box).trim().toUpperCase();
+  if (!/^[A-Z0-9][A-Z0-9 -]{0,9}$/.test(box)) throw new ErroApp('DADOS_INVALIDOS', 'Informe o box (até 10 letras ou números).');
   const qtd = Number(d.paletes);
   if (!Number.isInteger(qtd) || qtd < 1 || qtd > 99) throw new ErroApp('DADOS_INVALIDOS', 'A quantidade de paletes deve ser de 1 a 99.');
   return comTrava(() => {
@@ -2244,7 +2253,7 @@ function acaoPalGerar(d, u) {
     const doAno = coluna('PalSequencias', 'numero').filter((n) => n.indexOf('PAL-' + ano + '-') === 0).map((n) => Number(n.split('-')[2]) || 0);
     const numero = 'PAL-' + ano + '-' + String((doAno.length ? Math.max.apply(null, doAno) : 0) + 1).padStart(5, '0');
     const s = {
-      id: uuid(), numero: numero, carregamentos: nums.join(','), destino: destino, paletes: qtd, capturados: 0,
+      id: uuid(), numero: numero, carregamentos: nums.join(','), destino: destino, box: box, paletes: qtd, capturados: 0,
       situacao: 'aberta', operadores: '', criado_em: agoraISO(), criado_por: u.nome, concluido_em: '', obs: '',
     };
     inserir('PalSequencias', [s]);

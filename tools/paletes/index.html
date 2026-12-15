@@ -34,7 +34,12 @@
         <label for="cap-codigo"><b>Capturar palete</b></label>
         <div class="com-botao">
           <input id="cap-codigo" autocomplete="off" autocapitalize="characters" enterkeyhint="done" placeholder="Bipe o QR Code da etiqueta">
-          <button class="btn secundario" type="button" id="cap-camera" title="Ler com a câmera, um após o outro" aria-label="Ler com a câmera, um após o outro"></button>
+          <button class="btn secundario" type="button" id="cap-camera" title="Ler com a câmera" aria-label="Ler com a câmera"></button>
+        </div>
+        <div class="cap-camera" id="cap-camera-area" hidden>
+          <div id="cap-leitor" class="leitor-camera"></div>
+          <p class="suave" id="cap-leitor-msg">Abrindo a câmera…</p>
+          <button class="btn secundario bloco" type="button" id="cap-camera-parar">Fechar câmera</button>
         </div>
         <div id="cap-retorno" class="cap-retorno" aria-live="polite"></div>
       </div>
@@ -58,37 +63,18 @@
 
     <!-- GERAR ETIQUETAS -->
     <section id="aba-etiquetas" hidden>
-      <details class="filtros-fixos" open><summary>Localizar carregamentos (967)</summary>
-        <div class="filtros-linha">
-          <div class="grade-filtros">
-            <div class="campo"><label for="e-ini">Data de</label><input id="e-ini" type="date"></div>
-            <div class="campo"><label for="e-fim">até</label><input id="e-fim" type="date"></div>
-            <div class="campo"><label for="e-busca">Carregamento, destino ou rota</label><input id="e-busca" type="search" autocomplete="off"></div>
-            <div class="campo"><label for="e-situacao">Etiquetas</label>
-              <select id="e-situacao"><option value="sem">Sem etiqueta</option><option value="com">Já com etiqueta</option><option value="">Todos</option></select>
-            </div>
-          </div>
-          <div class="btns"><button class="btn" type="button" id="e-buscar">Buscar</button></div>
-        </div>
-      </details>
-
-      <p class="suave" id="e-info"></p>
-      <div class="tabela-wrap"><table class="tabela">
-        <thead><tr><th class="sel"><input type="checkbox" id="e-todos" aria-label="Marcar todos"></th><th>Carregamento</th><th>Data</th><th>Destino</th><th>Rota</th><th class="num">Peso (kg)</th><th>Etiquetas</th></tr></thead>
-        <tbody id="tb-carg"><tr><td colspan="7" class="vazio">Escolha o período e clique em Buscar.</td></tr></tbody>
-      </table></div>
-
-      <div class="cartao mt gerar" id="e-gerar">
+      <div class="cartao gerar" id="e-gerar">
         <h2>Gerar etiquetas</h2>
-        <p class="suave" id="e-marcados">Marque um ou mais carregamentos na lista.</p>
+        <p class="suave" id="e-marcados">Marque um ou mais carregamentos na lista abaixo.</p>
         <div class="aviso alerta" id="e-destinos" hidden></div>
-        <div class="grade-filtros">
+        <div class="grade-gerar">
           <div class="campo"><label for="e-destino">Destino na etiqueta</label><input id="e-destino" maxlength="40" autocapitalize="characters" placeholder="Ex.: SIA, TAGUA ou o destino da carga"></div>
-          <div class="campo"><label for="e-qtd">Quantidade de paletes</label><input id="e-qtd" type="number" min="1" max="99" inputmode="numeric" value="12"></div>
+          <div class="campo"><label for="e-box">Box</label><input id="e-box" maxlength="10" autocapitalize="characters" autocomplete="off" placeholder="Ex.: 12"></div>
+          <div class="campo"><label for="e-qtd">Qtd. de paletes</label><input id="e-qtd" type="number" min="1" max="99" inputmode="numeric" value="12"></div>
         </div>
         <div class="opcoes">
           <label><input type="checkbox" id="e-grande" checked> Imprimir também uma etiqueta só com o número grande</label>
-          <label><input type="checkbox" id="e-ref"> Incluir destino e carregamento em letra pequena nessa etiqueta</label>
+          <label><input type="checkbox" id="e-ref"> Incluir destino, box e carregamento em letra pequena nessa etiqueta</label>
         </div>
         <div class="btns"><button class="btn sucesso" type="button" id="e-btn-gerar" disabled>Gerar e imprimir</button></div>
       </div>
@@ -98,8 +84,27 @@
           <div><small class="suave">Sequência gerada</small><strong class="cap-numero" id="e-ult-numero"></strong><small class="suave" id="e-ult-info"></small></div>
           <button class="btn" type="button" id="e-reimprimir">Imprimir de novo</button>
         </div>
-        <div class="previa" id="e-previa"></div>
+        <details class="mt"><summary>Ver a primeira etiqueta</summary><div class="previa" id="e-previa"></div></details>
       </div>
+
+      <div class="cartao mt">
+        <h3 class="sem-margem">Localizar carregamentos (967)</h3>
+        <div class="grade-filtros">
+          <div class="campo"><label for="e-ini">Data de</label><input id="e-ini" type="date"></div>
+          <div class="campo"><label for="e-fim">até</label><input id="e-fim" type="date"></div>
+          <div class="campo"><label for="e-busca">Carregamento, destino ou rota</label><input id="e-busca" type="search" autocomplete="off"></div>
+          <div class="campo"><label for="e-situacao">Etiquetas</label>
+            <select id="e-situacao"><option value="sem">Sem etiqueta</option><option value="com">Já com etiqueta</option><option value="">Todos</option></select>
+          </div>
+          <div class="campo"><button class="btn bloco" type="button" id="e-buscar">Buscar</button></div>
+        </div>
+      </div>
+
+      <p class="suave" id="e-info"></p>
+      <div class="tabela-wrap"><table class="tabela">
+        <thead><tr><th class="sel"><input type="checkbox" id="e-todos" aria-label="Marcar todos"></th><th>Carregamento</th><th>Data</th><th>Destino</th><th>Rota</th><th class="num">Peso (kg)</th><th>Etiquetas</th></tr></thead>
+        <tbody id="tb-carg"><tr><td colspan="7" class="vazio">Escolha o período e clique em Buscar.</td></tr></tbody>
+      </table></div>
     </section>
 
     <!-- SEQUÊNCIAS -->
@@ -173,16 +178,6 @@
       </table></div>
     </div>
     <div class="modal-rodape"><button type="button" class="btn secundario" id="dseq-fechar">Fechar</button></div>
-  </dialog>
-
-  <!-- Câmera -->
-  <dialog class="modal" id="dlg-leitor">
-    <div class="modal-topo">Ler etiqueta</div>
-    <div class="modal-corpo">
-      <div id="leitor-camera" class="leitor-camera"></div>
-      <p class="suave" id="leitor-msg"></p>
-    </div>
-    <div class="modal-rodape"><button type="button" class="btn secundario" id="leitor-cancelar">Parar</button></div>
   </dialog>
 
   <div id="impressao" aria-hidden="true"></div>
