@@ -120,6 +120,7 @@
           </div>
           <div class="btns">
             <button class="btn sucesso" data-acao="exportarHistorico" data-icone="download">Exportar Excel</button>
+            <button class="btn" data-acao="abrirExtrair" data-icone="download">Extrair pessoas (férias, folgas…)</button>
             <button class="btn secundario" data-acao="limparHistorico">Limpar histórico</button>
           </div>
         </div>
@@ -139,6 +140,10 @@
           </div>
         </div>
       </details>
+      <div class="btns">
+        <button class="btn" data-acao="abrirExtrair" data-valor="ferias" data-icone="download">Quem esteve de férias (PNG / Excel)</button>
+        <button class="btn secundario" data-acao="abrirExtrair" data-valor="folga" data-icone="download">Folgas de um período</button>
+      </div>
       <div class="legenda">
         <span><i class="quadrado" style="background:var(--cor)"></i>Férias programadas</span>
         <span><i class="quadrado" style="background:var(--erro-fundo);border:2px solid var(--erro)"></i>Mês limite</span>
@@ -214,6 +219,26 @@
     <div class="modal-rodape">
       <button class="btn pequeno secundario" type="button" data-fechar>Cancelar</button>
       <button class="btn pequeno" type="button" data-acao="confirmarExportar">Gerar foto</button>
+    </div>
+  </dialog>
+
+  <!-- Extrair pessoas de um motivo (férias, folga...) num período -->
+  <dialog class="modal largo" id="dlg-extrair">
+    <div class="modal-topo">Extrair pessoas do histórico de chamadas</div>
+    <div class="modal-corpo">
+      <div class="grade-filtros">
+        <div class="campo"><label for="ex-motivo">Motivo</label><select id="ex-motivo"><option value="ferias">Férias</option><option value="folga">Folga</option><option value="falta">Falta</option><option value="atestado">Atestado</option><option value="segundo_turno">2º Turno</option></select></div>
+        <div class="campo"><label for="ex-setor">Setor</label><select id="ex-setor"><option value="all">Todos</option><option>EXPEDIÇÃO</option><option>EXPEDIÇÃO ADEGA</option><option>EXPEDIÇÃO CAMINHÃO</option><option>CONFERENCIA</option></select></div>
+        <div class="campo"><label for="ex-de">Data inicial</label><input type="date" id="ex-de"></div>
+        <div class="campo"><label for="ex-ate">Data final</label><input type="date" id="ex-ate"></div>
+      </div>
+      <p class="suave" id="ex-info"></p>
+      <div id="ex-lista"></div>
+    </div>
+    <div class="modal-rodape">
+      <button class="btn pequeno secundario" type="button" data-fechar>Fechar</button>
+      <button class="btn pequeno sucesso" type="button" data-acao="extrairExcel">Excel</button>
+      <button class="btn pequeno" type="button" data-acao="extrairPNG">PNG</button>
     </div>
   </dialog>
 

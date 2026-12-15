@@ -154,6 +154,14 @@ details.cartao summary { cursor: pointer; min-height: 28px; }
 .pa-itens { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 10px; }
 .pa-itens span { background: var(--cor-clara-2); border: 1px solid var(--borda); border-radius: 6px; padding: 3px 8px; font-size: 10px; font-weight: 600; }
 .pa-itens span small { font-weight: 400; color: var(--texto-suave); font-size: 9px; }
+.pa-tabela { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 6px; }
+.pa-tabela th { background: var(--texto); color: #fff; text-align: left; padding: 6px 8px; font-size: 10px; text-transform: uppercase; }
+.pa-tabela td { padding: 5px 8px; border-bottom: 1px solid var(--borda); vertical-align: top; }
+.pa-tabela tr:nth-child(even) td { background: #F7F8FA; }
+.pa-tabela .num { text-align: center; font-weight: 700; }
+#ex-lista { max-height: 45vh; overflow-y: auto; }
+#ex-lista .pessoa-dia { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--borda); font-size: .88rem; }
+#ex-lista .pessoa-dia small:last-child { text-align: right; }
 .pa-ok { text-align: center; font-weight: 700; padding: 12px; background: var(--sucesso-fundo); color: var(--sucesso); border-radius: 8px; }
 .pa-rodape { display: flex; justify-content: space-between; margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--borda); font-size: 9px; color: var(--texto-suave); }
 .pr-bloco { border: 1px solid var(--borda); border-radius: 8px; overflow: hidden; margin-bottom: 12px; }

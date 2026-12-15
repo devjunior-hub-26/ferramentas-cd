@@ -731,6 +731,121 @@ function exportarHistorico() {
   }
 }
 
+// ---------- Extrair pessoas por motivo (férias, folga...) num período ----------
+const diaCurto = (texto) => texto.slice(0, 5);
+
+function abrirExtrair(el) {
+  const motivo = el?.dataset.valor || (filtroMotivo !== 'all' ? filtroMotivo : 'ferias');
+  $('#ex-motivo').value = motivo;
+  // Período: o mesmo do filtro do histórico; sem filtro, os últimos 30 dias
+  let de = $('#hist-de').value;
+  let ate = $('#hist-ate').value;
+  if (!de && !ate) {
+    const ini = new Date();
+    ini.setDate(ini.getDate() - 29);
+    de = hojeISO(ini);
+    ate = hojeISO();
+  }
+  $('#ex-de').value = de;
+  $('#ex-ate').value = ate;
+  $('#ex-setor').value = 'all';
+  renderExtrair();
+  $('#dlg-extrair').showModal();
+}
+
+/** Quem teve o motivo escolhido nos dias salvos do período, com os dias de cada um. */
+function dadosExtrair() {
+  const motivo = $('#ex-motivo').value;
+  const setor = $('#ex-setor').value;
+  const de = $('#ex-de').value ? new Date(`${$('#ex-de').value}T00:00:00`) : null;
+  const ate = $('#ex-ate').value ? new Date(`${$('#ex-ate').value}T23:59:59`) : null;
+  const dias = historico.filter((dia) => {
+    const d = dataDoDia(dia.date);
+    return (!de || d >= de) && (!ate || d <= ate);
+  }).sort((a, b) => dataDoDia(a.date) - dataDoDia(b.date));
+  const mapa = Object.fromEntries(colaboradores.map((e) => [e.Chapa, e]));
+  const porChapa = {};
+  dias.forEach((dia, i) => {
+    Object.entries(dia.snapshot).forEach(([c, st]) => {
+      const e = mapa[c];
+      if (st !== motivo || !e || (setor !== 'all' && e.Setor !== setor)) return;
+      (porChapa[c] ??= { e, idx: [] }).idx.push(i);
+    });
+  });
+  const pessoas = Object.values(porChapa).map(({ e, idx }) => {
+    // Dias seguidos do histórico viram um intervalo: "02/12 a 06/12"
+    const faixas = [];
+    idx.forEach((i) => {
+      const ult = faixas[faixas.length - 1];
+      if (ult && ult[1] === i - 1) ult[1] = i; else faixas.push([i, i]);
+    });
+    const texto = faixas.map(([a, b]) => (a === b ? diaCurto(dias[a].date) : `${diaCurto(dias[a].date)} a ${diaCurto(dias[b].date)}`)).join(', ');
+    return { e, qtd: idx.length, datas: idx.map((i) => dias[i].date), texto };
+  }).sort((a, b) => a.e.Nome.localeCompare(b.e.Nome));
+  return { motivo, setor, dias, pessoas };
+}
+
+function periodoExtrair(dados) {
+  const br = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
+  const de = br($('#ex-de').value);
+  const ate = br($('#ex-ate').value);
+  if (de && ate) return de === ate ? de : `${de} a ${ate}`;
+  if (de) return `desde ${de}`;
+  if (ate) return `até ${ate}`;
+  return dados.dias.length ? `${dados.dias[0].date} a ${dados.dias[dados.dias.length - 1].date}` : 'todo o histórico';
+}
+
+function renderExtrair() {
+  const dados = dadosExtrair();
+  const nome = STATUS[dados.motivo].plural.toLowerCase();
+  $('#ex-info').textContent = dados.dias.length
+    ? `${dados.pessoas.length} pessoa(s) com ${nome} em ${dados.dias.length} dia(s) salvos no histórico.`
+    : 'Nenhuma chamada salva no histórico neste período.';
+  $('#ex-lista').innerHTML = dados.pessoas.length
+    ? dados.pessoas.map((p) => `<div class="pessoa-dia"><span><b>${esc(primeiros(p.e.Nome, 3))}</b> <small class="suave">${esc(funcao(p.e))}</small></span><small>${p.qtd} dia(s): ${esc(p.texto)}</small></div>`).join('')
+    : '';
+}
+
+async function extrairPNG() {
+  const dados = dadosExtrair();
+  if (!dados.pessoas.length) { toast('Ninguém para extrair com esses filtros.'); return; }
+  if (!window.html2canvas) { toast('PNG indisponível sem internet.', 'erro'); return; }
+  const titulo = STATUS[dados.motivo].plural;
+  const el = $('#print-area');
+  el.innerHTML = `<div class="pa-topo"><div><strong>${esc(titulo)} · Expedição</strong><small>Histórico de chamadas · ${esc(periodoExtrair(dados))}${dados.setor !== 'all' ? ` · ${esc(dados.setor)}` : ''}</small></div><div class="pa-total">${dados.pessoas.length}</div></div>
+    <table class="pa-tabela">
+      <thead><tr><th>Nome</th><th>Função</th><th>Setor</th><th>Dias</th><th>Datas</th></tr></thead>
+      <tbody>${dados.pessoas.map((p) => `<tr><td><b>${esc(p.e.Nome)}</b></td><td>${esc(funcao(p.e))}</td><td>${esc(p.e.Setor)}</td><td class="num">${p.qtd}</td><td>${esc(p.texto)}</td></tr>`).join('')}</tbody>
+    </table>
+    <div class="pa-rodape"><span>Quadro da Expedição · ${dados.dias.length} dia(s) no período</span><span>Gerado em ${new Date().toLocaleString('pt-BR')}</span></div>`;
+  el.style.cssText = 'display:block;position:fixed;top:-9999px;left:0;';
+  try {
+    const tela = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+    $('#dlg-extrair').close();
+    mostrarFoto(tela, `${dados.motivo}_${hojeArquivo()}.png`, `${titulo} no período`);
+  } catch {
+    toast('Erro ao gerar o PNG.', 'erro');
+  } finally {
+    el.style.cssText = '';
+  }
+}
+
+function extrairExcel() {
+  const dados = dadosExtrair();
+  if (!dados.pessoas.length) { toast('Ninguém para extrair com esses filtros.'); return; }
+  const rotulo = STATUS[dados.motivo].rotulo;
+  const pessoas = [['Nome', 'Chapa', 'Função', 'Setor', `Dias de ${rotulo}`, 'Datas']];
+  const detalhe = [['Data', 'Chapa', 'Nome', 'Função', 'Setor', 'Motivo']];
+  dados.pessoas.forEach((p) => {
+    pessoas.push([p.e.Nome, Number(p.e.Chapa), funcao(p.e), p.e.Setor, p.qtd, p.texto]);
+    p.datas.forEach((d) => detalhe.push([d, Number(p.e.Chapa), p.e.Nome, funcao(p.e), p.e.Setor, rotulo]));
+  });
+  detalhe.splice(1, detalhe.length - 1, ...detalhe.slice(1).sort((a, b) => dataDoDia(a[0]) - dataDoDia(b[0]) || a[2].localeCompare(b[2])));
+  if (baixarExcel(`${dados.motivo}_${hojeArquivo()}.xlsx`, [[STATUS[dados.motivo].plural.slice(0, 31), pessoas], ['Dia a dia', detalhe]])) {
+    toast(`Excel exportado: ${dados.pessoas.length} pessoa(s).`, 'sucesso');
+  }
+}
+
 // ---------- Férias ----------
 function renderFerias() {
   const doSetor = filtroFerias === 'all' ? colaboradores : colaboradores.filter((e) => e.Setor === filtroFerias);
@@ -1069,6 +1184,9 @@ const ACOES = {
   salvarHistorico,
   exportarHistorico,
   limparHistorico,
+  abrirExtrair,
+  extrairPNG,
+  extrairExcel,
   feriasMes: (el) => alternarFerias(Number(el.dataset.chapa), Number(el.dataset.valor)),
   ordenar: (el) => {
     const col = el.dataset.valor;
@@ -1126,6 +1244,7 @@ const aoMudar = {
   '#f-cfg-acesso': renderHierarquia,
   '#f-cfg-equipe': renderHierarquia,
 };
+['#ex-motivo', '#ex-setor', '#ex-de', '#ex-ate'].forEach((id) => $(id).addEventListener('change', renderExtrair));
 Object.entries(aoMudar).forEach(([id, fn]) => $(id).addEventListener('change', (ev) => fn(ev.target.value)));
 $('#att-data').value = hojeISO();
 $('#att-data').max = hojeISO();
