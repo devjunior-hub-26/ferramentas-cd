@@ -164,6 +164,26 @@
         </div>
         <div class="btns mt"><button class="btn" type="button" id="c-salvar">Salvar</button></div>
       </div>
+
+      <div class="cartao mt">
+        <h2>Tamanho da etiqueta</h2>
+        <p class="suave">Use o tamanho do rolo da impressora. Os textos e o QR Code se ajustam ao tamanho. Vale para todas as impressões, inclusive as reimpressões.</p>
+        <div class="modelos" id="c-modelos" role="group" aria-label="Tamanhos prontos">
+          <button type="button" class="btn secundario" data-tam="96x96">96 × 96</button>
+          <button type="button" class="btn secundario" data-tam="100x100">100 × 100</button>
+          <button type="button" class="btn secundario" data-tam="100x150">100 × 150</button>
+          <button type="button" class="btn secundario" data-tam="100x80">100 × 80</button>
+          <button type="button" class="btn secundario" data-tam="100x60">100 × 60</button>
+          <button type="button" class="btn secundario" data-tam="80x60">80 × 60</button>
+        </div>
+        <div class="grade-filtros">
+          <div class="campo"><label for="c-largura">Largura (mm)</label><input id="c-largura" inputmode="decimal"></div>
+          <div class="campo"><label for="c-altura">Altura (mm)</label><input id="c-altura" inputmode="decimal"></div>
+        </div>
+        <p class="suave">De 40 a 200 mm. Na janela de impressão, deixe a escala em 100% e as margens em "Nenhuma".</p>
+        <div class="previa" id="c-previa"></div>
+        <div class="btns mt"><button class="btn" type="button" id="c-salvar-tam">Salvar tamanho</button></div>
+      </div>
     </section>
   </main>
 

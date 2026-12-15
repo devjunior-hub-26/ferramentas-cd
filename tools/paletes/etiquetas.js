@@ -1,9 +1,30 @@
-// Etiquetas de palete 100 × 100 mm (mesmo desenho da planilha "Etiquetas Adega").
+// Etiquetas de palete (mesmo desenho da planilha "Etiquetas Adega"). O tamanho
+// padrão é 96 × 96 mm e pode ser trocado na Configuração; o texto acompanha.
 // Cada palete sai com os dados e o QR Code do código único; opcionalmente,
 // uma segunda etiqueta só com o número grande do palete.
 import { $, esc } from '../../assets/js/ui.js';
 
 const dois = (n) => String(n).padStart(2, '0');
+
+export const TAMANHO_PADRAO = { pal_etq_largura: 96, pal_etq_altura: 96 };
+
+/** Aplica o tamanho da etiqueta na tela e na impressão (página do mesmo tamanho). */
+export function aplicarTamanho(t = TAMANHO_PADRAO) {
+  const l = Number(t.pal_etq_largura) || TAMANHO_PADRAO.pal_etq_largura;
+  const a = Number(t.pal_etq_altura) || TAMANHO_PADRAO.pal_etq_altura;
+  const raiz = document.documentElement.style;
+  raiz.setProperty('--etq-l', `${l}mm`);
+  raiz.setProperty('--etq-a', `${a}mm`);
+  raiz.setProperty('--etq-k', String(Math.min(l, a) / 96));
+  let estilo = document.getElementById('etq-pagina');
+  if (!estilo) {
+    estilo = document.createElement('style');
+    estilo.id = 'etq-pagina';
+    document.head.appendChild(estilo);
+  }
+  estilo.textContent = `@media print { @page { size: ${l}mm ${a}mm; margin: 1mm; } }`;
+}
+aplicarTamanho();
 const dataCurta = (iso) => new Date(iso).toLocaleDateString('pt-BR');
 
 function tamanhoCarregamentos(lista, estreito) {

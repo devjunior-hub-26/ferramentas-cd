@@ -10,7 +10,7 @@ import { api } from '../../assets/js/api.js';
 import { $, $$, esc, toast, iniciarAbas, dataHora, numero, hojeISO, inicioDoDia, inicioDoDiaSeguinte } from '../../assets/js/ui.js';
 import { icone } from '../../assets/js/icones.js';
 import { MENU, itemLiberado } from '../../assets/js/tools.js';
-import { montarEtiquetas, desenharQRs, imprimirEtiquetas } from './etiquetas.js';
+import { montarEtiquetas, desenharQRs, imprimirEtiquetas, aplicarTamanho, TAMANHO_PADRAO } from './etiquetas.js';
 
 const perfil = await exigirLogin(['admin', 'lider', 'carregador']);
 
@@ -53,6 +53,23 @@ try {
 ['#e-grande', '#e-ref'].forEach((s) => $(s).addEventListener('change', () => {
   try { localStorage.setItem(CH_OPCOES, JSON.stringify(opcoesImpressao())); } catch { /* sem armazenamento */ }
 }));
+
+// Tamanho da etiqueta: vem do servidor (Configuração). Fica guardado no aparelho
+// para imprimir no tamanho certo mesmo se o servidor demorar.
+const CH_TAMANHO = 'cd-paletes-tamanho';
+let tamanho = TAMANHO_PADRAO;
+try { tamanho = { ...TAMANHO_PADRAO, ...JSON.parse(localStorage.getItem(CH_TAMANHO) || 'null') }; } catch { /* sem armazenamento */ }
+aplicarTamanho(tamanho);
+function guardarTamanho(t) {
+  tamanho = { pal_etq_largura: Number(t.pal_etq_largura), pal_etq_altura: Number(t.pal_etq_altura) };
+  aplicarTamanho(tamanho);
+  try { localStorage.setItem(CH_TAMANHO, JSON.stringify(tamanho)); } catch { /* sem armazenamento */ }
+}
+const podeImprimir = ['etiquetas', 'sequencias', 'config'].some((a) => !$(`#abas button[data-aba="${a}"]`).hidden);
+if (podeImprimir) {
+  api('palEtiqueta').then((t) => { guardarTamanho(t); preencherTamanho(); })
+    .catch(() => { /* servidor antigo ou sem rede: usa o tamanho guardado */ });
+}
 
 function imprimir(seq, so) {
   if (!imprimirEtiquetas(seq, { ...opcoesImpressao(), so })) toast('O gerador de QR Code não carregou. Verifique a internet e abra a tela de novo.', 'erro', 6000);
@@ -550,11 +567,58 @@ $('#c-salvar').addEventListener('click', async (ev) => {
   } finally { botao.disabled = false; }
 });
 
+// Tamanho da etiqueta
+const EXEMPLO = {
+  numero: 'PAL-2026-00001', paletes: 12, carregamentos: ['3354419', '3354420'],
+  destino: 'LOJA 105', box: '7', criado_em: new Date().toISOString(),
+};
+const mm = (v) => String(v).replace('.', ',');
+const numMm = (s) => Number(String(s).replace(',', '.'));
+function desenharExemplo() {
+  const l = numMm($('#c-largura').value);
+  const a = numMm($('#c-altura').value);
+  const ok = l >= 40 && l <= 200 && a >= 40 && a <= 200;
+  // Mostra o tamanho digitado; a impressão só muda depois de salvar
+  aplicarTamanho(ok ? { pal_etq_largura: l, pal_etq_altura: a } : tamanho);
+  $$('#c-modelos button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tam === `${l}x${a}`)));
+  $('#c-previa').innerHTML = montarEtiquetas(EXEMPLO, { so: [3] });
+  desenharQRs($('#c-previa'));
+}
+function preencherTamanho() {
+  if (abaAtual !== 'config') return;
+  $('#c-largura').value = mm(tamanho.pal_etq_largura);
+  $('#c-altura').value = mm(tamanho.pal_etq_altura);
+  desenharExemplo();
+}
+['#c-largura', '#c-altura'].forEach((s) => $(s).addEventListener('input', desenharExemplo));
+$('#c-modelos').addEventListener('click', (ev) => {
+  const t = ev.target.closest('[data-tam]')?.dataset.tam;
+  if (!t) return;
+  const [l, a] = t.split('x');
+  $('#c-largura').value = l;
+  $('#c-altura').value = a;
+  desenharExemplo();
+});
+$('#c-salvar-tam').addEventListener('click', async (ev) => {
+  const botao = ev.currentTarget;
+  botao.disabled = true;
+  try {
+    guardarTamanho(await api('palSalvarEtiqueta', { pal_etq_largura: $('#c-largura').value, pal_etq_altura: $('#c-altura').value }));
+    preencherTamanho();
+    toast('Tamanho salvo. As próximas impressões já saem neste tamanho.', 'sucesso', 5000);
+  } catch (e) {
+    toast(erroServidor(e), 'erro', 6000);
+  } finally { botao.disabled = false; }
+});
+
 // ---------------------------------------------------------------
 const abertas = new Set();
 iniciarAbas($('#abas'), (aba) => {
   if (aba !== 'capturar') fecharCamera();
+  // Ao sair da Configuração sem salvar, volta ao tamanho salvo
+  if (abaAtual === 'config' && aba !== 'config') aplicarTamanho(tamanho);
   abaAtual = aba;
+  if (aba === 'config') preencherTamanho();
   if (aba === 'capturar') { carregarCaptura(); if (querCamera()) abrirCamera(); else setTimeout(() => campo.focus(), 50); }
   if (abertas.has(aba)) return;
   abertas.add(aba);

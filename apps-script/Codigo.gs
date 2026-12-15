@@ -23,7 +23,7 @@ const LOGIN_INICIAL_ADMIN = 'TROQUE-ESTE-LOGIN';
 const SENHA_INICIAL_ADMIN = 'TROQUE-ESTA-SENHA';
 
 // Mostrada no rodapé do app. Aumente sempre que este arquivo mudar.
-const VERSAO_SERVIDOR = 'v3.12.0';
+const VERSAO_SERVIDOR = 'v3.13.0';
 
 const DIAS_SESSAO = 60;         // por quanto tempo o celular fica logado
 const MAX_TENTATIVAS_LOGIN = 5;  // erros seguidos antes de bloquear por 5 minutos
@@ -184,6 +184,8 @@ const ACOES = {
   palMinha: { perfis: ['admin', 'lider', 'carregador'], telas: ['pal-capturar'], fn: acaoPalMinha },
   palPontuacao: { perfis: ['admin', 'lider'], telas: ['pal-pontos', 'pal-config'], fn: acaoPalPontuacao },
   palSalvarConfig: { perfis: ['admin'], telas: ['pal-config'], fn: acaoPalSalvarConfig },
+  palEtiqueta: { perfis: ['admin', 'lider'], telas: ['pal-etiquetas', 'pal-sequencias', 'pal-config'], fn: acaoPalEtiqueta },
+  palSalvarEtiqueta: { perfis: ['admin'], telas: ['pal-config'], fn: acaoPalSalvarEtiqueta },
 
   // Avisos da chamada
   avisosDados: { perfis: ['admin'], telas: ['att'], fn: acaoAvisosDados },
@@ -2107,17 +2109,44 @@ function acaoPatrimonioInventarioCancelar(d, u) {
 
 const RE_ETIQUETA = /PAL-\d{4}-\d{5}-\d{2}/;
 const REGRA_PALETES = { pal_pontos_palete: 1, pal_valor_ponto: 0 };
+// Tamanho da etiqueta impressa, em milímetros
+const ETIQUETA_PALETES = { pal_etq_largura: 96, pal_etq_altura: 96 };
+const ETQ_MIN = 40;
+const ETQ_MAX = 200;
 const dois = (n) => String(n).padStart(2, '0');
 
-function regraPaletes() {
+function configPaletes(padrao) {
   const cfg = {};
   ler('Config').forEach((c) => { cfg[c.chave] = c.valor; });
   const r = {};
-  Object.keys(REGRA_PALETES).forEach((k) => {
+  Object.keys(padrao).forEach((k) => {
     const v = Number(cfg[k]);
-    r[k] = cfg[k] !== undefined && cfg[k] !== '' && isFinite(v) ? v : REGRA_PALETES[k];
+    r[k] = cfg[k] !== undefined && cfg[k] !== '' && isFinite(v) ? v : padrao[k];
   });
   return r;
+}
+
+function regraPaletes() {
+  return configPaletes(REGRA_PALETES);
+}
+
+function acaoPalEtiqueta() {
+  return configPaletes(ETIQUETA_PALETES);
+}
+
+function acaoPalSalvarEtiqueta(d) {
+  const medida = (v, nome) => {
+    const n = Math.round(Number(String(v).replace(',', '.')) * 10) / 10;
+    if (!isFinite(n) || n < ETQ_MIN || n > ETQ_MAX) throw new ErroApp('DADOS_INVALIDOS', nome + ': use de ' + ETQ_MIN + ' a ' + ETQ_MAX + ' mm.');
+    return n;
+  };
+  const largura = medida(d.pal_etq_largura, 'Largura');
+  const altura = medida(d.pal_etq_altura, 'Altura');
+  return comTrava(() => {
+    gravarConfig('pal_etq_largura', String(largura));
+    gravarConfig('pal_etq_altura', String(altura));
+    return configPaletes(ETIQUETA_PALETES);
+  });
 }
 
 function registroSequencia(s) {
