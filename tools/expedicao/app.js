@@ -846,6 +846,85 @@ function extrairExcel() {
   }
 }
 
+// ---------- Férias programadas (do mês atual em diante) ----------
+// O cadastro guarda só o mês. Mês igual ou depois do atual é deste ano;
+// mês antes do atual já é o do ano que vem.
+function abrirProgramadas() {
+  const mes = new Date().getMonth();
+  $('#pr-de').value = String(mes);
+  $('#pr-ate').value = String((mes + 11) % 12);
+  $('#pr-setor').value = filtroFerias;
+  renderProgramadas();
+  $('#dlg-programadas').showModal();
+}
+
+function dadosProgramadas() {
+  const hoje = new Date();
+  const atual = hoje.getMonth();
+  const ano = hoje.getFullYear();
+  const de = Number($('#pr-de').value);
+  const ate = Number($('#pr-ate').value);
+  const setor = $('#pr-setor').value;
+  // Meses na ordem a partir do atual: posição 0 = mês atual
+  const pos = (m) => (m - atual + 12) % 12;
+  let [ini, fim] = [pos(de), pos(ate)];
+  if (fim < ini) [ini, fim] = [fim, ini];
+  const meses = [];
+  for (let p = ini; p <= fim; p++) {
+    const m = (atual + p) % 12;
+    meses.push({ m, ano: m >= atual ? ano : ano + 1, pessoas: [] });
+  }
+  colaboradores.forEach((e) => {
+    if (e.FeriasMes === null || (setor !== 'all' && e.Setor !== setor)) return;
+    meses.find((x) => x.m === e.FeriasMes)?.pessoas.push(e);
+  });
+  meses.forEach((x) => x.pessoas.sort((a, b) => a.Nome.localeCompare(b.Nome)));
+  const total = meses.reduce((s, x) => s + x.pessoas.length, 0);
+  const titulo = meses.length === 1 ? `${MESES_NOME[meses[0].m]}/${meses[0].ano}`
+    : `${MESES_NOME[meses[0].m]}/${meses[0].ano} a ${MESES_NOME[meses[meses.length - 1].m]}/${meses[meses.length - 1].ano}`;
+  return { meses, total, setor, titulo };
+}
+
+function renderProgramadas() {
+  const dados = dadosProgramadas();
+  $('#pr-info').textContent = `${dados.total} pessoa(s) com férias programadas de ${dados.titulo}.`;
+  $('#pr-lista').innerHTML = dados.meses.filter((x) => x.pessoas.length).map((x) => `
+    <h4 class="pr-mes">${MESES_NOME[x.m]}/${x.ano} <small class="suave">(${x.pessoas.length})</small></h4>
+    ${x.pessoas.map((e) => `<div class="pessoa-dia"><span><b>${esc(primeiros(e.Nome, 3))}</b> <small class="suave">${esc(funcao(e))}</small></span><small>${esc(e.Setor)}</small></div>`).join('')}`).join('');
+}
+
+async function programadasPNG() {
+  const dados = dadosProgramadas();
+  if (!dados.total) { toast('Ninguém com férias programadas nesses meses.'); return; }
+  if (!window.html2canvas) { toast('PNG indisponível sem internet.', 'erro'); return; }
+  const el = $('#print-area');
+  el.innerHTML = `<div class="pa-topo"><div><strong>Férias programadas · Expedição</strong><small>${esc(dados.titulo)}${dados.setor !== 'all' ? ` · ${esc(dados.setor)}` : ''}</small></div><div class="pa-total">${dados.total}</div></div>
+    ${dados.meses.filter((x) => x.pessoas.length).map((x) => `<div class="pa-secao"><h4>${MESES_NOME[x.m]}/${x.ano} (${x.pessoas.length})</h4>
+      <table class="pa-tabela"><tbody>${x.pessoas.map((e) => `<tr><td><b>${esc(e.Nome)}</b></td><td>${esc(funcao(e))}</td><td>${esc(e.Setor)}</td></tr>`).join('')}</tbody></table></div>`).join('')}
+    <div class="pa-rodape"><span>Quadro da Expedição</span><span>Gerado em ${new Date().toLocaleString('pt-BR')}</span></div>`;
+  el.style.cssText = 'display:block;position:fixed;top:-9999px;left:0;';
+  try {
+    const tela = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+    $('#dlg-programadas').close();
+    mostrarFoto(tela, `ferias_programadas_${hojeArquivo()}.png`, 'Férias programadas');
+  } catch {
+    toast('Erro ao gerar o PNG.', 'erro');
+  } finally {
+    el.style.cssText = '';
+  }
+}
+
+function programadasExcel() {
+  const dados = dadosProgramadas();
+  if (!dados.total) { toast('Ninguém com férias programadas nesses meses.'); return; }
+  const linhas = [['Mês', 'Ano', 'Nome', 'Chapa', 'Função', 'Setor']];
+  dados.meses.forEach((x) => x.pessoas.forEach((e) => linhas.push([MESES_NOME[x.m], x.ano, e.Nome, Number(e.Chapa), funcao(e), e.Setor])));
+  const resumo = [['Mês', 'Ano', 'Pessoas'], ...dados.meses.map((x) => [MESES_NOME[x.m], x.ano, x.pessoas.length])];
+  if (baixarExcel(`ferias_programadas_${hojeArquivo()}.xlsx`, [['Férias programadas', linhas], ['Resumo por mês', resumo]])) {
+    toast(`Excel exportado: ${dados.total} pessoa(s).`, 'sucesso');
+  }
+}
+
 // ---------- Férias ----------
 function renderFerias() {
   const doSetor = filtroFerias === 'all' ? colaboradores : colaboradores.filter((e) => e.Setor === filtroFerias);
@@ -1187,6 +1266,9 @@ const ACOES = {
   abrirExtrair,
   extrairPNG,
   extrairExcel,
+  abrirProgramadas,
+  programadasPNG,
+  programadasExcel,
   feriasMes: (el) => alternarFerias(Number(el.dataset.chapa), Number(el.dataset.valor)),
   ordenar: (el) => {
     const col = el.dataset.valor;
@@ -1245,6 +1327,7 @@ const aoMudar = {
   '#f-cfg-equipe': renderHierarquia,
 };
 ['#ex-motivo', '#ex-setor', '#ex-de', '#ex-ate'].forEach((id) => $(id).addEventListener('change', renderExtrair));
+['#pr-de', '#pr-ate', '#pr-setor'].forEach((id) => $(id).addEventListener('change', renderProgramadas));
 Object.entries(aoMudar).forEach(([id, fn]) => $(id).addEventListener('change', (ev) => fn(ev.target.value)));
 $('#att-data').value = hojeISO();
 $('#att-data').max = hojeISO();
@@ -1269,6 +1352,8 @@ function atualizarTela() {
 
 $('#f-fer-mes').innerHTML = [['all', 'Todos os meses'], ['prog', 'Programados'], ...MESES_NOME.map((m, i) => [i, m])]
   .map(([v, r]) => `<option value="${v}">${r}</option>`).join('');
+$('#pr-de').innerHTML = MESES_NOME.map((m, i) => `<option value="${i}">${m}</option>`).join('');
+$('#pr-ate').innerHTML = $('#pr-de').innerHTML;
 $('#f-ferias').innerHTML = '<option value="">Não programado</option>' + MESES_NOME.map((m, i) => `<option value="${i}">${m}</option>`).join('');
 
 window.addEventListener('online', enviarPendentes);

@@ -159,7 +159,10 @@ details.cartao summary { cursor: pointer; min-height: 28px; }
 .pa-tabela td { padding: 5px 8px; border-bottom: 1px solid var(--borda); vertical-align: top; }
 .pa-tabela tr:nth-child(even) td { background: #F7F8FA; }
 .pa-tabela .num { text-align: center; font-weight: 700; }
-#ex-lista { max-height: 45vh; overflow-y: auto; }
+#ex-lista, #pr-lista { max-height: 45vh; overflow-y: auto; }
+#pr-lista .pessoa-dia { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--borda); font-size: .88rem; }
+.pr-mes { margin: 12px 0 2px; font-size: .9rem; color: var(--cor); }
+.pa-secao .pa-tabela { margin: 0; }
 #ex-lista .pessoa-dia { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--borda); font-size: .88rem; }
 #ex-lista .pessoa-dia small:last-child { text-align: right; }
 .pa-ok { text-align: center; font-weight: 700; padding: 12px; background: var(--sucesso-fundo); color: var(--sucesso); border-radius: 8px; }

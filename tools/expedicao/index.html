@@ -141,7 +141,7 @@
         </div>
       </details>
       <div class="btns">
-        <button class="btn" data-acao="abrirExtrair" data-valor="ferias" data-icone="download">Quem esteve de férias (PNG / Excel)</button>
+        <button class="btn" data-acao="abrirProgramadas" data-icone="download">Férias programadas (PNG / Excel)</button>
         <button class="btn secundario" data-acao="abrirExtrair" data-valor="folga" data-icone="download">Folgas de um período</button>
       </div>
       <div class="legenda">
@@ -239,6 +239,26 @@
       <button class="btn pequeno secundario" type="button" data-fechar>Fechar</button>
       <button class="btn pequeno sucesso" type="button" data-acao="extrairExcel">Excel</button>
       <button class="btn pequeno" type="button" data-acao="extrairPNG">PNG</button>
+    </div>
+  </dialog>
+
+  <!-- Férias programadas: do mês atual em diante -->
+  <dialog class="modal largo" id="dlg-programadas">
+    <div class="modal-topo">Férias programadas</div>
+    <div class="modal-corpo">
+      <p class="suave">Quem vai sair de férias, pelo mês programado no quadro de férias. Os meses contam a partir do mês atual.</p>
+      <div class="grade-filtros">
+        <div class="campo"><label for="pr-de">De</label><select id="pr-de"></select></div>
+        <div class="campo"><label for="pr-ate">Até</label><select id="pr-ate"></select></div>
+        <div class="campo"><label for="pr-setor">Setor</label><select id="pr-setor"><option value="all">Todos</option><option>EXPEDIÇÃO</option><option>EXPEDIÇÃO ADEGA</option><option>EXPEDIÇÃO CAMINHÃO</option><option>CONFERENCIA</option></select></div>
+      </div>
+      <p class="suave" id="pr-info"></p>
+      <div id="pr-lista"></div>
+    </div>
+    <div class="modal-rodape">
+      <button class="btn pequeno secundario" type="button" data-fechar>Fechar</button>
+      <button class="btn pequeno sucesso" type="button" data-acao="programadasExcel">Excel</button>
+      <button class="btn pequeno" type="button" data-acao="programadasPNG">PNG</button>
     </div>
   </dialog>
 
