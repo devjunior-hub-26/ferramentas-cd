@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F2F3F7">
+  <script src="../../assets/js/guarda.js"></script>
+  <title>Paletes · Ferramentas do CD</title>
+  <link rel="manifest" href="../../manifest.json">
+  <link rel="icon" href="../../assets/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/css/global.css">
+  <link rel="stylesheet" href="paletes.css">
+</head>
+<body>
+  <header class="topo">
+    <a class="icone-btn" id="btn-voltar" href="../../index.html" aria-label="Voltar ao início"></a>
+    <div class="titulo"><strong>Paletes</strong><small id="t-usuario"></small></div>
+  </header>
+
+  <nav class="abas" id="abas" role="tablist">
+    <button data-aba="capturar" role="tab">Capturar</button>
+    <button data-aba="etiquetas" role="tab">Gerar etiquetas</button>
+    <button data-aba="sequencias" role="tab">Sequências</button>
+    <button data-aba="pontos" role="tab">Pontuação</button>
+    <button data-aba="config" role="tab">Configuração</button>
+  </nav>
+
+  <main class="conteudo">
+    <div class="aviso erro" id="aviso" hidden></div>
+
+    <!-- CAPTURAR (operador da transpaleteira) -->
+    <section id="aba-capturar" hidden>
+      <div class="cartao cap-leitura">
+        <label for="cap-codigo"><b>Capturar palete</b></label>
+        <div class="com-botao">
+          <input id="cap-codigo" autocomplete="off" autocapitalize="characters" enterkeyhint="done" placeholder="Bipe o QR Code da etiqueta">
+          <button class="btn secundario" type="button" id="cap-camera" title="Ler com a câmera, um após o outro" aria-label="Ler com a câmera, um após o outro"></button>
+        </div>
+        <div id="cap-retorno" class="cap-retorno" aria-live="polite"></div>
+      </div>
+
+      <div class="cartao destaque" id="cap-atual" hidden>
+        <div class="cap-topo">
+          <div><small class="suave">Sequência em andamento</small><strong class="cap-numero" id="cap-numero"></strong><small class="suave" id="cap-carg"></small></div>
+          <div class="cap-conta"><small class="suave">Paletes</small><strong id="cap-conta"></strong></div>
+        </div>
+        <div class="barra"><span id="cap-barra"></span></div>
+        <div class="cap-paletes" id="cap-paletes"></div>
+        <p class="suave cap-dica">Termine esta sequência antes de pegar outra carga.</p>
+      </div>
+      <div class="cartao" id="cap-livre" hidden>
+        <p class="suave">Nenhuma sequência em andamento. Bipe a etiqueta do primeiro palete da próxima carga.</p>
+      </div>
+
+      <h3 class="mt">Hoje</h3>
+      <div class="kpis" id="cap-kpis"></div>
+    </section>
+
+    <!-- GERAR ETIQUETAS -->
+    <section id="aba-etiquetas" hidden>
+      <details class="filtros-fixos" open><summary>Localizar carregamentos (967)</summary>
+        <div class="filtros-linha">
+          <div class="grade-filtros">
+            <div class="campo"><label for="e-ini">Data de</label><input id="e-ini" type="date"></div>
+            <div class="campo"><label for="e-fim">até</label><input id="e-fim" type="date"></div>
+            <div class="campo"><label for="e-busca">Carregamento, destino ou rota</label><input id="e-busca" type="search" autocomplete="off"></div>
+            <div class="campo"><label for="e-situacao">Etiquetas</label>
+              <select id="e-situacao"><option value="sem">Sem etiqueta</option><option value="com">Já com etiqueta</option><option value="">Todos</option></select>
+            </div>
+          </div>
+          <div class="btns"><button class="btn" type="button" id="e-buscar">Buscar</button></div>
+        </div>
+      </details>
+
+      <p class="suave" id="e-info"></p>
+      <div class="tabela-wrap"><table class="tabela">
+        <thead><tr><th class="sel"><input type="checkbox" id="e-todos" aria-label="Marcar todos"></th><th>Carregamento</th><th>Data</th><th>Destino</th><th>Rota</th><th class="num">Peso (kg)</th><th>Etiquetas</th></tr></thead>
+        <tbody id="tb-carg"><tr><td colspan="7" class="vazio">Escolha o período e clique em Buscar.</td></tr></tbody>
+      </table></div>
+
+      <div class="cartao mt gerar" id="e-gerar">
+        <h2>Gerar etiquetas</h2>
+        <p class="suave" id="e-marcados">Marque um ou mais carregamentos na lista.</p>
+        <div class="aviso alerta" id="e-destinos" hidden></div>
+        <div class="grade-filtros">
+          <div class="campo"><label for="e-destino">Destino na etiqueta</label><input id="e-destino" maxlength="40" autocapitalize="characters" placeholder="Ex.: SIA, TAGUA ou o destino da carga"></div>
+          <div class="campo"><label for="e-qtd">Quantidade de paletes</label><input id="e-qtd" type="number" min="1" max="99" inputmode="numeric" value="12"></div>
+        </div>
+        <div class="opcoes">
+          <label><input type="checkbox" id="e-grande" checked> Imprimir também uma etiqueta só com o número grande</label>
+          <label><input type="checkbox" id="e-ref"> Incluir destino e carregamento em letra pequena nessa etiqueta</label>
+        </div>
+        <div class="btns"><button class="btn sucesso" type="button" id="e-btn-gerar" disabled>Gerar e imprimir</button></div>
+      </div>
+
+      <div class="cartao mt" id="e-ultima" hidden>
+        <div class="cap-topo">
+          <div><small class="suave">Sequência gerada</small><strong class="cap-numero" id="e-ult-numero"></strong><small class="suave" id="e-ult-info"></small></div>
+          <button class="btn" type="button" id="e-reimprimir">Imprimir de novo</button>
+        </div>
+        <div class="previa" id="e-previa"></div>
+      </div>
+    </section>
+
+    <!-- SEQUÊNCIAS -->
+    <section id="aba-sequencias" hidden>
+      <details class="filtros-fixos"><summary>Filtros</summary>
+        <div class="filtros-linha">
+          <div class="grade-filtros">
+            <div class="campo"><label for="s-ini">Gerada de</label><input id="s-ini" type="date"></div>
+            <div class="campo"><label for="s-fim">até</label><input id="s-fim" type="date"></div>
+            <div class="campo"><label for="s-busca">Número, destino ou carregamento</label><input id="s-busca" type="search" autocomplete="off"></div>
+            <div class="campo"><label for="s-situacao">Situação</label>
+              <select id="s-situacao"><option value="">Todas</option><option value="aberta">Em andamento</option><option value="concluida">Concluídas</option><option value="cancelada">Canceladas</option></select>
+            </div>
+          </div>
+          <div class="btns"><button class="btn" type="button" id="s-buscar">Buscar</button></div>
+        </div>
+      </details>
+      <p class="suave">As sequências em andamento aparecem sempre, mesmo fora do período.</p>
+      <div class="tabela-wrap"><table class="tabela">
+        <thead><tr><th>Sequência</th><th>Gerada em</th><th>Destino</th><th>Carregamentos</th><th class="num">Capturados</th><th>Situação</th><th>Ações</th></tr></thead>
+        <tbody id="tb-seq"><tr><td colspan="7" class="vazio">Carregando…</td></tr></tbody>
+      </table></div>
+    </section>
+
+    <!-- PONTUAÇÃO -->
+    <section id="aba-pontos" hidden>
+      <details class="filtros-fixos"><summary>Período</summary>
+        <div class="filtros-linha">
+          <div class="grade-filtros">
+            <div class="campo"><label for="p-ini">De</label><input id="p-ini" type="date"></div>
+            <div class="campo"><label for="p-fim">até</label><input id="p-fim" type="date"></div>
+          </div>
+          <div class="btns"><button class="btn" type="button" id="p-buscar">Buscar</button></div>
+        </div>
+      </details>
+      <div class="kpis" id="p-kpis"></div>
+      <p class="suave" id="p-regra"></p>
+      <div class="tabela-wrap"><table class="tabela">
+        <thead><tr><th>Operador</th><th class="num">Paletes</th><th class="num">Sequências</th><th class="num">Pontos</th><th class="num">Valor</th><th>Primeira captura</th><th>Última captura</th></tr></thead>
+        <tbody id="tb-pontos"><tr><td colspan="7" class="vazio">Carregando…</td></tr></tbody>
+      </table></div>
+      <h3 class="mt">Capturas</h3>
+      <div class="tabela-wrap"><table class="tabela">
+        <thead><tr><th>Quando</th><th>Operador</th><th>Etiqueta</th><th>Destino</th><th class="num">Pontos</th></tr></thead>
+        <tbody id="tb-capturas"></tbody>
+      </table></div>
+    </section>
+
+    <!-- CONFIGURAÇÃO -->
+    <section id="aba-config" hidden>
+      <div class="cartao">
+        <h2>Pontos dos operadores</h2>
+        <p class="suave">Cada palete capturado vale os pontos abaixo. A mudança vale para as próximas capturas; as já feitas guardam os pontos da hora. O valor do ponto é aplicado na Pontuação.</p>
+        <div class="grade-filtros">
+          <div class="campo"><label for="c-pontos">Pontos por palete</label><input id="c-pontos" inputmode="decimal"></div>
+          <div class="campo"><label for="c-valor">Valor do ponto (R$)</label><input id="c-valor" inputmode="decimal"></div>
+        </div>
+        <div class="btns mt"><button class="btn" type="button" id="c-salvar">Salvar</button></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Paletes de uma sequência -->
+  <dialog class="modal largo" id="dlg-seq">
+    <div class="modal-topo" id="dseq-titulo">Sequência</div>
+    <div class="modal-corpo">
+      <p class="suave" id="dseq-info"></p>
+      <div class="tabela-wrap"><table class="tabela">
+        <thead><tr><th>Palete</th><th>Situação</th><th>Operador</th><th>Quando</th><th></th></tr></thead>
+        <tbody id="tb-dseq"></tbody>
+      </table></div>
+    </div>
+    <div class="modal-rodape"><button type="button" class="btn secundario" id="dseq-fechar">Fechar</button></div>
+  </dialog>
+
+  <!-- Câmera -->
+  <dialog class="modal" id="dlg-leitor">
+    <div class="modal-topo">Ler etiqueta</div>
+    <div class="modal-corpo">
+      <div id="leitor-camera" class="leitor-camera"></div>
+      <p class="suave" id="leitor-msg"></p>
+    </div>
+    <div class="modal-rodape"><button type="button" class="btn secundario" id="leitor-cancelar">Parar</button></div>
+  </dialog>
+
+  <div id="impressao" aria-hidden="true"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script type="module" src="../../assets/js/pwa.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

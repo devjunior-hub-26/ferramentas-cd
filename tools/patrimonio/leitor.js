@@ -11,7 +11,7 @@ async function parar() {
 }
 
 /** Abre a câmera e devolve o texto lido, ou null se a pessoa cancelar. */
-export function lerCodigo() {
+export function lerCodigo(dica = 'Aponte a câmera para a etiqueta com o número de série.') {
   const dlg = $('#dlg-leitor');
   return new Promise((resolve) => {
     let feito = false;
@@ -24,7 +24,7 @@ export function lerCodigo() {
     };
     $('#leitor-cancelar').onclick = () => fim(null);
     dlg.oncancel = (ev) => { ev.preventDefault(); fim(null); };
-    $('#leitor-msg').textContent = 'Aponte a câmera para a etiqueta com o número de série.';
+    $('#leitor-msg').textContent = dica;
     dlg.showModal();
     if (typeof Html5Qrcode === 'undefined') {
       $('#leitor-msg').textContent = 'O leitor da câmera não carregou (sem internet). Digite o número.';

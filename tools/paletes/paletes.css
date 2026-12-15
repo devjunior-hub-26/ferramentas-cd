@@ -1,0 +1,77 @@
+/* Paletes: captura, geração de etiquetas e impressão 100 × 100 mm */
+@media (min-width: 641px) { dialog.modal.largo { width: min(820px, calc(100vw - 32px)); } }
+
+.com-botao { display: flex; gap: 8px; align-items: stretch; }
+.com-botao > input { flex: 1; min-width: 0; }
+.com-botao > .btn { flex: none; padding: 0 14px; }
+.com-botao > .btn svg { width: 22px; height: 22px; }
+
+.leitor-camera { width: 100%; aspect-ratio: 4 / 3; background: #000; border-radius: var(--raio-p); overflow: hidden; }
+.leitor-camera video { width: 100% !important; height: 100% !important; object-fit: cover; }
+
+/* Captura */
+.cap-leitura label { display: block; margin-bottom: 8px; }
+.cap-leitura input { min-height: 56px; border: 2px solid var(--cor); border-radius: 12px; padding: 0 12px; font: inherit; font-size: 1.15rem; letter-spacing: .03em; }
+.cap-retorno .aviso { margin: 10px 0 0; font-weight: 600; }
+.cap-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cap-topo > div { display: flex; flex-direction: column; min-width: 0; }
+.cap-numero { font-size: 1.45rem; letter-spacing: .02em; }
+.cap-conta { text-align: right; }
+.cap-conta strong { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.barra { height: 8px; border-radius: 99px; background: #E3E7EF; overflow: hidden; margin: 12px 0; }
+.barra span { display: block; height: 100%; width: 0; background: var(--sucesso); transition: width .3s; }
+.cap-paletes { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { min-width: 40px; padding: 6px 0; text-align: center; border-radius: 8px; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--branco); color: var(--texto-suave); border: 1px dashed #B8C0CF; }
+.chip.meu { background: var(--sucesso); color: #fff; border: 1px solid var(--sucesso); }
+.chip.outro { background: var(--sucesso-fundo); color: var(--sucesso); border: 1px solid transparent; }
+.chip.baixa { background: #E9EBF1; color: var(--texto-suave); border: 1px solid transparent; text-decoration: line-through; }
+.cap-dica { margin: 12px 0 0; font-size: .85rem; }
+
+/* Gerar etiquetas */
+.tabela th.sel, .tabela td.sel { width: 40px; text-align: center; }
+.tabela td.sel input, .tabela th.sel input { width: 20px; height: 20px; cursor: pointer; }
+.linha-marcada { background: var(--cor-clara) !important; }
+.gerar { scroll-margin-top: 90px; }
+.gerar h2 { margin-top: 0; }
+.opcoes { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.opcoes label { display: flex; align-items: center; gap: 8px; font-size: .9rem; cursor: pointer; }
+.opcoes input { width: 18px; height: 18px; }
+.previa { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 12px; }
+.previa .etq { box-shadow: var(--sombra-p); border: 2px dashed #333; }
+
+/* Etiqueta (tela e papel) */
+.etq { width: 98mm; height: 98mm; padding: 2mm; display: flex; flex-direction: column; align-items: center; background: #fff; color: #111; overflow: hidden; font-family: Arial, sans-serif; box-sizing: border-box; }
+.etq-cab { width: 100%; display: grid; grid-template-columns: 1fr 1fr; border: 2px solid #222; border-radius: 3px; overflow: hidden; flex-shrink: 0; }
+.etq-cel { padding: 1px 4px; text-align: center; border: 1px solid #ccc; line-height: 1.1; }
+.etq-cel.inteira { grid-column: 1 / -1; }
+.etq-rot { display: block; font-size: 8pt; color: #555; text-transform: uppercase; line-height: 1.2; }
+.etq-val { display: block; font-size: 21pt; font-weight: 900; color: #111; line-height: 1.1; white-space: nowrap; }
+.etq-data .etq-val { font-size: 18pt; letter-spacing: -0.3pt; }
+.etq-palete .etq-val { font-size: 23pt; color: #d32f2f; }
+.etq-destino .etq-val, .etq-carg .etq-val { white-space: normal; overflow-wrap: anywhere; }
+.etq-destino .etq-val { font-size: 24pt; color: #0056b3; }
+.etq-destino .etq-val.destino-longo { font-size: 19pt; letter-spacing: -0.5pt; }
+.etq-destino .etq-val.destino-mini { font-size: 14pt; }
+.etq-carg .etq-val { font-size: 19pt; font-weight: 700; color: #222; line-height: 1.2; }
+.etq-carg .etq-val.carg-menor { font-size: 13pt; }
+.etq-carg .etq-val.carg-mini { font-size: 9pt; }
+.etq-qr { flex: 1; min-height: 25mm; width: 100%; display: flex; align-items: center; justify-content: center; padding: 1mm 0 0; }
+.etq-qr canvas, .etq-qr img { height: 100%; width: auto; max-width: 100%; max-height: 100%; display: block; image-rendering: pixelated; }
+.etq-codigo { font-size: 9pt; font-weight: 700; letter-spacing: .04em; padding-top: .5mm; }
+.etq-numero { justify-content: center; }
+.etq-gigante { font-family: "Arial Black", Arial, sans-serif; font-weight: 900; color: #000; line-height: .9; text-align: center; }
+.etq-gigante.dig-1 { font-size: 72mm; }
+.etq-gigante.dig-2 { font-size: 46mm; }
+.etq-ref { font-size: 11pt; font-weight: bold; color: #333; text-align: center; text-transform: uppercase; padding-bottom: 1mm; }
+
+/* Impressão: só as etiquetas, uma por página (valores da planilha Etiquetas Adega) */
+#impressao { display: none; }
+@media print {
+  @page { size: 96mm 96mm; margin: 1mm; }
+  body.imprimindo > *:not(#impressao) { display: none !important; }
+  body.imprimindo { background: #fff !important; padding: 0 !important; margin: 0 !important; }
+  body.imprimindo #impressao { display: block; }
+  #impressao, #impressao * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #impressao .etq { width: 96mm; height: 96mm; padding: 3mm; margin: 0; border: 1.5px solid #000; break-after: page; page-break-after: always; break-inside: avoid; }
+  #impressao .etq:last-child { break-after: auto; page-break-after: auto; }
+}

@@ -1,0 +1,73 @@
+// Etiquetas de palete 100 × 100 mm (mesmo desenho da planilha "Etiquetas Adega").
+// Cada palete sai com os dados e o QR Code do código único; opcionalmente,
+// uma segunda etiqueta só com o número grande do palete.
+import { $, esc } from '../../assets/js/ui.js';
+
+const dois = (n) => String(n).padStart(2, '0');
+const dataCurta = (iso) => new Date(iso).toLocaleDateString('pt-BR');
+
+function tamanhoCarregamentos(lista) {
+  const t = lista.join(' / ').length;
+  return t > 60 ? 'carg-mini' : t > 28 ? 'carg-menor' : '';
+}
+
+/**
+ * HTML das etiquetas de uma sequência.
+ * opcoes: { numeroGrande, ref, so: [números dos paletes] (vazio = todos) }
+ */
+export function montarEtiquetas(seq, opcoes = {}) {
+  const total = dois(seq.paletes);
+  const carg = seq.carregamentos.join(' / ');
+  const destinoLongo = seq.destino.length > 9 ? (seq.destino.length > 16 ? ' destino-mini' : ' destino-longo') : '';
+  const data = dataCurta(seq.criado_em);
+  let html = '';
+  for (let i = 1; i <= seq.paletes; i++) {
+    if (opcoes.so?.length && !opcoes.so.includes(i)) continue;
+    const pal = `${dois(i)}/${total}`;
+    const codigo = `${seq.numero}-${dois(i)}`;
+    html += `
+      <div class="etq">
+        <div class="etq-cab">
+          <div class="etq-cel etq-data"><span class="etq-rot">Data</span><span class="etq-val">${data}</span></div>
+          <div class="etq-cel etq-palete"><span class="etq-rot">Palete</span><span class="etq-val">${pal}</span></div>
+          <div class="etq-cel etq-destino inteira"><span class="etq-rot">Destino</span><span class="etq-val${destinoLongo}">${esc(seq.destino)}</span></div>
+          <div class="etq-cel etq-carg inteira"><span class="etq-rot">Carregamento${seq.carregamentos.length > 1 ? 's' : ''}</span><span class="etq-val ${tamanhoCarregamentos(seq.carregamentos)}">${esc(carg)}</span></div>
+        </div>
+        <div class="etq-qr" data-codigo="${esc(codigo)}"></div>
+        <div class="etq-codigo">${esc(codigo)}</div>
+      </div>`;
+    if (opcoes.numeroGrande) {
+      html += `
+      <div class="etq etq-numero">
+        ${opcoes.ref ? `<div class="etq-ref">${esc(seq.destino)} • ${esc(carg)} • ${pal}</div>` : ''}
+        <div class="etq-gigante ${i > 9 ? 'dig-2' : 'dig-1'}">${i}</div>
+      </div>`;
+    }
+  }
+  return html;
+}
+
+/** Desenha os QR Codes das etiquetas que estão dentro de `raiz`. */
+export function desenharQRs(raiz) {
+  if (typeof QRCode === 'undefined') {
+    raiz.querySelectorAll('.etq-qr').forEach((el) => { el.textContent = 'QR Code indisponível (sem internet)'; });
+    return false;
+  }
+  raiz.querySelectorAll('.etq-qr').forEach((el) => {
+    el.innerHTML = '';
+    new QRCode(el, { text: el.dataset.codigo, width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M });
+  });
+  return true;
+}
+
+/** Imprime as etiquetas (só elas aparecem no papel). */
+export function imprimirEtiquetas(seq, opcoes) {
+  const folha = $('#impressao');
+  folha.className = 'folha-etiquetas';
+  folha.innerHTML = montarEtiquetas(seq, opcoes);
+  if (!desenharQRs(folha)) return false;
+  document.body.classList.add('imprimindo');
+  window.addEventListener('afterprint', () => document.body.classList.remove('imprimindo'), { once: true });
+  setTimeout(() => window.print(), 300);
+  return true;
+}

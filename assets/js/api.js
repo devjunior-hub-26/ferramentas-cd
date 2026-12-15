@@ -36,7 +36,8 @@ const VALE_POR = {
 };
 // Ações que não guardam resposta nem mudam o que as outras telas mostram
 const SO_CONSULTA = ['conferirLeitura', 'leiturasEquipe', 'existentes967',
-  'avisosDados', 'avisosSalvar', 'avisosInscrever', 'avisosTestar', 'avisosRemover'];
+  'avisosDados', 'avisosSalvar', 'avisosInscrever', 'avisosTestar', 'avisosRemover',
+  'palCarregamentos', 'palSequencias', 'palSequencia', 'palMinha', 'palPontuacao'];
 // Gravações frequentes que só mudam uma consulta (as outras apagam tudo)
 const MUDA_SO = {
   conferenciaSalvar: ['conferenciaDados'],
@@ -45,6 +46,7 @@ const MUDA_SO = {
   patrimonioInventarioContar: ['patrimonioInventario'],
   patrimonioInventarioDesfazer: ['patrimonioInventario'],
   patrimonioInventarioJustificar: ['patrimonioInventario'],
+  palCapturar: [],
 };
 
 function memoria() {

@@ -23,7 +23,7 @@ const LOGIN_INICIAL_ADMIN = 'TROQUE-ESTE-LOGIN';
 const SENHA_INICIAL_ADMIN = 'TROQUE-ESTA-SENHA';
 
 // Mostrada no rodapé do app. Aumente sempre que este arquivo mudar.
-const VERSAO_SERVIDOR = 'v3.10.0';
+const VERSAO_SERVIDOR = 'v3.11.0';
 
 const DIAS_SESSAO = 60;         // por quanto tempo o celular fica logado
 const MAX_TENTATIVAS_LOGIN = 5;  // erros seguidos antes de bloquear por 5 minutos
@@ -51,6 +51,10 @@ const TABELAS = {
   PatrimonioAssinaturas: ['termo_id', 'imagem'],
   PatrimonioInventarios: ['id', 'numero', 'situacao', 'aberto_em', 'aberto_por', 'concluido_em', 'concluido_por', 'esperados', 'contados', 'divergencias', 'obs'],
   PatrimonioInventarioItens: ['inventario_id', 'serie', 'equipamento', 'situacao_sistema', 'com_quem', 'esperado', 'contado_em', 'contado_por', 'resultado', 'justificativa'],
+  // Paletes: sequência de etiquetas (número único), cada etiqueta e cada captura
+  PalSequencias: ['id', 'numero', 'carregamentos', 'destino', 'paletes', 'capturados', 'situacao', 'operadores', 'criado_em', 'criado_por', 'concluido_em', 'obs'],
+  PalPaletes: ['codigo', 'sequencia_id', 'numero', 'palete', 'total', 'situacao', 'capturado_em', 'usuario_id', 'usuario_nome', 'pontos', 'obs'],
+  PalCapturas: ['codigo', 'sequencia_id', 'numero', 'destino', 'usuario_id', 'usuario_nome', 'capturado_em', 'pontos'],
   // Aparelhos que recebem o aviso da chamada
   Avisos: ['endereco', 'usuario_id', 'criado_em'],
   // Painel de conferência: cada parte do painel guardada como texto JSON,
@@ -168,6 +172,18 @@ const ACOES = {
   patrimonioInventarioJustificar: { perfis: ['admin'], telas: ['inventario'], fn: acaoPatrimonioInventarioJustificar },
   patrimonioInventarioConcluir: { perfis: ['admin'], telas: ['inventario'], fn: acaoPatrimonioInventarioConcluir },
   patrimonioInventarioCancelar: { perfis: ['admin'], telas: ['inventario'], fn: acaoPatrimonioInventarioCancelar },
+
+  // Paletes (etiquetas, captura pela transpaleteira e pontos)
+  palCarregamentos: { perfis: ['admin', 'lider'], telas: ['pal-etiquetas'], fn: acaoPalCarregamentos },
+  palGerar: { perfis: ['admin', 'lider'], telas: ['pal-etiquetas'], fn: acaoPalGerar },
+  palSequencias: { perfis: ['admin', 'lider'], telas: ['pal-etiquetas', 'pal-sequencias'], fn: acaoPalSequencias },
+  palSequencia: { perfis: ['admin', 'lider'], telas: ['pal-etiquetas', 'pal-sequencias'], fn: acaoPalSequencia },
+  palCancelar: { perfis: ['admin', 'lider'], telas: ['pal-sequencias'], fn: acaoPalCancelar },
+  palEncerrar: { perfis: ['admin', 'lider'], telas: ['pal-sequencias'], fn: acaoPalEncerrar },
+  palCapturar: { perfis: ['admin', 'lider', 'carregador'], telas: ['pal-capturar'], fn: acaoPalCapturar },
+  palMinha: { perfis: ['admin', 'lider', 'carregador'], telas: ['pal-capturar'], fn: acaoPalMinha },
+  palPontuacao: { perfis: ['admin', 'lider'], telas: ['pal-pontos', 'pal-config'], fn: acaoPalPontuacao },
+  palSalvarConfig: { perfis: ['admin'], telas: ['pal-config'], fn: acaoPalSalvarConfig },
 
   // Avisos da chamada
   avisosDados: { perfis: ['admin'], telas: ['att'], fn: acaoAvisosDados },
@@ -2071,6 +2087,315 @@ function acaoPatrimonioInventarioCancelar(d, u) {
     Object.assign(inv, { situacao: 'cancelado', concluido_em: agoraISO(), concluido_por: u.nome, obs: texto(d.obs).trim().slice(0, 500) });
     atualizar('PatrimonioInventarios', inv);
     return true;
+  });
+}
+
+// =====================================================================
+// PALETES: etiquetas numeradas, captura pela transpaleteira e pontos
+// =====================================================================
+// Uma sequência junta um ou mais carregamentos da 967 e gera N etiquetas.
+// Cada etiqueta tem um código único (PAL-AAAA-00001-03) que vai no QR Code.
+// Regras da captura: cada etiqueta é capturada uma vez só, e o operador só
+// passa para outra sequência depois de terminar a que começou.
+
+const RE_ETIQUETA = /PAL-\d{4}-\d{5}-\d{2}/;
+const REGRA_PALETES = { pal_pontos_palete: 1, pal_valor_ponto: 0 };
+const dois = (n) => String(n).padStart(2, '0');
+
+function regraPaletes() {
+  const cfg = {};
+  ler('Config').forEach((c) => { cfg[c.chave] = c.valor; });
+  const r = {};
+  Object.keys(REGRA_PALETES).forEach((k) => {
+    const v = Number(cfg[k]);
+    r[k] = cfg[k] !== undefined && cfg[k] !== '' && isFinite(v) ? v : REGRA_PALETES[k];
+  });
+  return r;
+}
+
+function registroSequencia(s) {
+  return {
+    id: s.id, numero: s.numero, carregamentos: s.carregamentos ? s.carregamentos.split(',') : [], destino: s.destino,
+    paletes: Number(s.paletes) || 0, capturados: Number(s.capturados) || 0, situacao: s.situacao,
+    criado_em: s.criado_em, criado_por: s.criado_por, concluido_em: s.concluido_em, obs: s.obs,
+  };
+}
+
+function registroPalete(p) {
+  return {
+    codigo: p.codigo, palete: Number(p.palete), total: Number(p.total), situacao: p.situacao || 'pendente',
+    capturado_em: p.capturado_em, usuario_nome: p.usuario_nome, pontos: Number(p.pontos) || 0, obs: p.obs,
+  };
+}
+
+function sequenciaPorId(id) {
+  const s = buscar('PalSequencias', 'id', String(id || ''))[0];
+  if (!s) throw new ErroApp('NAO_ENCONTRADO', 'Sequência não encontrada.');
+  return s;
+}
+
+const paletesDaSequencia = (id) => buscar('PalPaletes', 'sequencia_id', id).sort((a, b) => Number(a.palete) - Number(b.palete));
+const comSequencia = (s) => Object.assign(registroSequencia(s), { itens: paletesDaSequencia(s.id).map(registroPalete) });
+
+/** Regrava as etiquetas de uma sequência (são linhas seguidas) de uma vez só. */
+function regravarPaletes(lista) {
+  const ord = lista.slice().sort((a, b) => a._linha - b._linha);
+  if (!ord.length) return;
+  if (!ord.every((p, i) => p._linha === ord[0]._linha + i)) { ord.forEach((p) => atualizar('PalPaletes', p)); return; }
+  aba('PalPaletes').getRange(ord[0]._linha, 1, ord.length, TABELAS.PalPaletes.length).setNumberFormat('@')
+    .setValues(ord.map((p) => paraLinha('PalPaletes', p)));
+  delete _tabelas.PalPaletes;
+}
+
+/** Sequência que o operador começou e ainda não terminou (fora a `exceto`). */
+function sequenciaPendente(u, exceto) {
+  return buscar('PalSequencias', 'situacao', 'aberta')
+    .find((s) => s.id !== exceto && s.operadores.split(',').indexOf(u.id) >= 0) || null;
+}
+
+/** Capturas com capturado_em em [ini, fim). Entram em ordem, então lê de baixo para cima. */
+function capturasEntre(ini, fim) {
+  const sh = aba('PalCapturas');
+  const ncol = TABELAS.PalCapturas.length;
+  const col = TABELAS.PalCapturas.indexOf('capturado_em');
+  const out = [];
+  let fimBloco = sh.getLastRow();
+  while (fimBloco >= 2) {
+    const iniBloco = Math.max(2, fimBloco - 2999);
+    const vals = sh.getRange(iniBloco, 1, fimBloco - iniBloco + 1, ncol).getValues();
+    for (let i = vals.length - 1; i >= 0; i--) {
+      const em = texto(vals[i][col]);
+      if (em < ini) return out.reverse();
+      if (em < fim) out.push(paraObjeto('PalCapturas', vals[i], iniBloco + i));
+    }
+    fimBloco = iniBloco - 1;
+  }
+  return out.reverse();
+}
+
+const RE_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+function periodoISO(d) {
+  const ini = String(d.ini || '');
+  const fim = String(d.fim || '');
+  if (!RE_ISO.test(ini) || !RE_ISO.test(fim) || ini >= fim) throw new ErroApp('DADOS_INVALIDOS', 'Período inválido.');
+  if (new Date(fim) - new Date(ini) > 93 * 86400000) throw new ErroApp('DADOS_INVALIDOS', 'Escolha um período de até 3 meses.');
+  return { ini: ini, fim: fim };
+}
+
+/** Situação do operador: a sequência em andamento e o que ele fez desde `ini` (início do dia dele). */
+function estadoOperador(u, ini) {
+  const desde = RE_ISO.test(String(ini || '')) ? String(ini) : agoraISO().slice(0, 10);
+  const hoje = capturasEntre(desde, '9999').filter((c) => c.usuario_id === u.id);
+  const atual = sequenciaPendente(u, '');
+  const seqs = {};
+  hoje.forEach((c) => { seqs[c.sequencia_id] = true; });
+  return {
+    atual: atual ? comSequencia(atual) : null,
+    hoje: { paletes: hoje.length, sequencias: Object.keys(seqs).length, pontos: hoje.reduce((t, c) => t + (Number(c.pontos) || 0), 0) },
+    regra: regraPaletes(),
+  };
+}
+
+/** Carregamento → número da sequência que já tem etiquetas (fora as canceladas). */
+function carregamentosComEtiqueta() {
+  const nums = coluna('PalSequencias', 'numero');
+  const sit = coluna('PalSequencias', 'situacao');
+  const m = {};
+  coluna('PalSequencias', 'carregamentos').forEach((cs, i) => {
+    if (sit[i] !== 'cancelada') cs.split(',').forEach((n) => { if (n) m[n] = nums[i]; });
+  });
+  return m;
+}
+
+/** Carregamentos da 967 com data no período, com a sequência de cada um. */
+function acaoPalCarregamentos(d) {
+  const ini = String(d.dataIni || '');
+  const fim = String(d.dataFim || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ini) || !/^\d{4}-\d{2}-\d{2}$/.test(fim) || ini > fim) throw new ErroApp('DADOS_INVALIDOS', 'Período inválido.');
+  const usados = carregamentosComEtiqueta();
+  return ler('Carregamentos967').filter((c) => c.data_ref >= ini && c.data_ref <= fim).map((c) => ({
+    numero: c.numero, destino: c.destino, rota: c.rota, peso: c.peso === '' ? null : Number(c.peso),
+    data_ref: c.data_ref, sequencia: usados[c.numero] || '',
+  })).sort((a, b) => (a.data_ref !== b.data_ref ? (a.data_ref < b.data_ref ? 1 : -1) : (a.numero < b.numero ? -1 : 1)));
+}
+
+function acaoPalGerar(d, u) {
+  const nums = [];
+  (d.carregamentos || []).forEach((n) => { n = String(n).trim(); if (nums.indexOf(n) < 0) nums.push(n); });
+  if (!nums.length) throw new ErroApp('DADOS_INVALIDOS', 'Marque ao menos um carregamento.');
+  if (nums.length > 30) throw new ErroApp('DADOS_INVALIDOS', 'Junte no máximo 30 carregamentos em uma sequência.');
+  if (nums.some((n) => !RE_NUM20.test(n))) throw new ErroApp('DADOS_INVALIDOS', 'Número de carregamento inválido.');
+  const destino = texto(d.destino).trim().toUpperCase().slice(0, 40);
+  if (!destino) throw new ErroApp('DADOS_INVALIDOS', 'Informe o destino que vai na etiqueta.');
+  const qtd = Number(d.paletes);
+  if (!Number.isInteger(qtd) || qtd < 1 || qtd > 99) throw new ErroApp('DADOS_INVALIDOS', 'A quantidade de paletes deve ser de 1 a 99.');
+  return comTrava(() => {
+    const na967 = {};
+    coluna('Carregamentos967', 'numero').forEach((n) => { na967[n] = true; });
+    const fora = nums.filter((n) => !na967[n]);
+    if (fora.length) throw new ErroApp('NAO_ENCONTRADO', 'Não está na 967: ' + fora.join(', ') + '.');
+    const usados = carregamentosComEtiqueta();
+    const ja = nums.filter((n) => usados[n]);
+    if (ja.length) {
+      throw new ErroApp('DUPLICADO', 'Já tem etiquetas: ' + ja.map((n) => n + ' (' + usados[n] + ')').join(', ')
+        + '. Para gerar de novo, cancele a sequência antiga ou reimprima as etiquetas dela.');
+    }
+    const ano = agoraAviso(configAvisos().fuso).data.slice(0, 4);
+    const doAno = coluna('PalSequencias', 'numero').filter((n) => n.indexOf('PAL-' + ano + '-') === 0).map((n) => Number(n.split('-')[2]) || 0);
+    const numero = 'PAL-' + ano + '-' + String((doAno.length ? Math.max.apply(null, doAno) : 0) + 1).padStart(5, '0');
+    const s = {
+      id: uuid(), numero: numero, carregamentos: nums.join(','), destino: destino, paletes: qtd, capturados: 0,
+      situacao: 'aberta', operadores: '', criado_em: agoraISO(), criado_por: u.nome, concluido_em: '', obs: '',
+    };
+    inserir('PalSequencias', [s]);
+    const paletes = [];
+    for (let i = 1; i <= qtd; i++) {
+      paletes.push({ codigo: numero + '-' + dois(i), sequencia_id: s.id, numero: numero, palete: i, total: qtd, situacao: '' });
+    }
+    inserir('PalPaletes', paletes);
+    return registroSequencia(s);
+  });
+}
+
+/** Sequências criadas no período e todas as que ainda estão abertas. */
+function acaoPalSequencias(d) {
+  const p = periodoISO(d);
+  return ler('PalSequencias').filter((s) => s.situacao === 'aberta' || (s.criado_em >= p.ini && s.criado_em < p.fim))
+    .map(registroSequencia).sort((a, b) => (a.criado_em < b.criado_em ? 1 : -1));
+}
+
+function acaoPalSequencia(d) {
+  return comSequencia(sequenciaPorId(d.id));
+}
+
+function motivoPal(d) {
+  const m = texto(d.motivo).trim().slice(0, 300);
+  if (!m) throw new ErroApp('DADOS_INVALIDOS', 'Informe o motivo.');
+  return m;
+}
+
+/** Cancela uma sequência sem nenhum palete capturado: as etiquetas deixam de valer. */
+function acaoPalCancelar(d, u) {
+  const motivo = motivoPal(d);
+  return comTrava(() => {
+    const s = sequenciaPorId(d.id);
+    if (s.situacao !== 'aberta') throw new ErroApp('DADOS_INVALIDOS', 'Só uma sequência aberta pode ser cancelada.');
+    const capt = paletesDaSequencia(s.id).filter((p) => p.situacao === 'capturado').length;
+    if (capt) throw new ErroApp('DADOS_INVALIDOS', 'Esta sequência já tem ' + capt + ' palete(s) capturado(s). Use "Encerrar" para dar baixa nos que faltam.');
+    Object.assign(s, { situacao: 'cancelada', concluido_em: agoraISO(), obs: 'Cancelada por ' + u.nome + ': ' + motivo });
+    atualizar('PalSequencias', s);
+    return registroSequencia(s);
+  });
+}
+
+/** Encerra uma sequência aberta dando baixa nos paletes não capturados (libera o operador). */
+function acaoPalEncerrar(d, u) {
+  const motivo = motivoPal(d);
+  return comTrava(() => {
+    const s = sequenciaPorId(d.id);
+    if (s.situacao !== 'aberta') throw new ErroApp('DADOS_INVALIDOS', 'Esta sequência não está aberta.');
+    const todos = paletesDaSequencia(s.id);
+    const faltam = todos.filter((p) => p.situacao !== 'capturado');
+    faltam.forEach((p) => { p.situacao = 'baixado'; p.obs = motivo; });
+    regravarPaletes(todos);
+    Object.assign(s, {
+      situacao: 'concluida', concluido_em: agoraISO(), capturados: todos.length - faltam.length,
+      obs: 'Encerrada por ' + u.nome + ' com ' + faltam.length + ' palete(s) sem captura: ' + motivo,
+    });
+    atualizar('PalSequencias', s);
+    return comSequencia(s);
+  });
+}
+
+/**
+ * Captura de um palete pelo operador (QR Code da etiqueta).
+ * Recusa: etiqueta já capturada, sequência cancelada, palete com baixa e
+ * operador com outra sequência começada e não terminada.
+ */
+function acaoPalCapturar(d, u) {
+  const m = String(d.codigo || '').toUpperCase().match(RE_ETIQUETA);
+  if (!m) throw new ErroApp('ETIQUETA_INVALIDA', 'Esta não é uma etiqueta de palete do sistema.');
+  const codigo = m[0];
+  return comTrava(() => {
+    const p = buscar('PalPaletes', 'codigo', codigo)[0];
+    if (!p) throw new ErroApp('NAO_ENCONTRADO', 'Etiqueta ' + codigo + ' não encontrada.');
+    const s = sequenciaPorId(p.sequencia_id);
+    const nome = 'O palete ' + dois(p.palete) + '/' + dois(p.total) + ' da ' + s.numero;
+    if (s.situacao === 'cancelada') throw new ErroApp('CANCELADA', 'A sequência ' + s.numero + ' foi cancelada. Esta etiqueta não vale mais.');
+    if (p.situacao === 'capturado') {
+      throw new ErroApp('JA_CAPTURADO', nome + ' já foi capturado' + (p.usuario_id === u.id ? ' por você.' : ' por ' + p.usuario_nome + '.'),
+        { capturado_em: p.capturado_em });
+    }
+    if (p.situacao === 'baixado') throw new ErroApp('BAIXADO', nome + ' recebeu baixa: ' + p.obs);
+    const pend = sequenciaPendente(u, s.id);
+    if (pend) {
+      throw new ErroApp('SEQUENCIA_PENDENTE', 'Termine primeiro a sequência ' + pend.numero + ' (' + pend.destino + '): faltam '
+        + (Number(pend.paletes) - Number(pend.capturados)) + ' palete(s).', { numero: pend.numero });
+    }
+    const pontos = regraPaletes().pal_pontos_palete;
+    Object.assign(p, { situacao: 'capturado', capturado_em: agoraISO(), usuario_id: u.id, usuario_nome: u.nome, pontos: pontos });
+    atualizar('PalPaletes', p);
+    inserir('PalCapturas', [{
+      codigo: codigo, sequencia_id: s.id, numero: s.numero, destino: s.destino, usuario_id: u.id, usuario_nome: u.nome,
+      capturado_em: p.capturado_em, pontos: pontos,
+    }]);
+    const todos = paletesDaSequencia(s.id);
+    s.capturados = todos.filter((x) => x.situacao === 'capturado').length;
+    const ops = s.operadores ? s.operadores.split(',') : [];
+    if (ops.indexOf(u.id) < 0) ops.push(u.id);
+    s.operadores = ops.join(',');
+    const concluiu = todos.every((x) => x.situacao === 'capturado' || x.situacao === 'baixado');
+    if (concluiu) { s.situacao = 'concluida'; s.concluido_em = agoraISO(); }
+    atualizar('PalSequencias', s);
+    return Object.assign(estadoOperador(u, d.ini), {
+      capturado: registroPalete(p), sequencia: registroSequencia(s), concluiu: concluiu,
+    });
+  });
+}
+
+function acaoPalMinha(d, u) {
+  return estadoOperador(u, d.ini);
+}
+
+/** Pontos por operador no período (pontos gravados na hora de cada captura). */
+function acaoPalPontuacao(d) {
+  const p = periodoISO(d);
+  const regra = regraPaletes();
+  const caps = capturasEntre(p.ini, p.fim);
+  const por = {};
+  caps.forEach((c) => {
+    let o = por[c.usuario_id];
+    if (!o) o = por[c.usuario_id] = { usuario_id: c.usuario_id, nome: c.usuario_nome, paletes: 0, seqs: {}, pontos: 0, primeiro: c.capturado_em, ultimo: '' };
+    o.paletes++;
+    o.seqs[c.sequencia_id] = true;
+    o.pontos += Number(c.pontos) || 0;
+    o.ultimo = c.capturado_em;
+  });
+  const operadores = Object.keys(por).map((k) => {
+    const o = por[k];
+    const pontos = Math.round(o.pontos * 100) / 100;
+    return {
+      usuario_id: o.usuario_id, nome: o.nome, paletes: o.paletes, sequencias: Object.keys(o.seqs).length,
+      pontos: pontos, valor: Math.round(pontos * regra.pal_valor_ponto * 100) / 100, primeiro: o.primeiro, ultimo: o.ultimo,
+    };
+  }).sort((a, b) => b.pontos - a.pontos || (a.nome < b.nome ? -1 : 1));
+  return {
+    regra: regra, operadores: operadores,
+    capturas: caps.slice(-5000).map((c) => ({
+      codigo: c.codigo, numero: c.numero, destino: c.destino, usuario_nome: c.usuario_nome, capturado_em: c.capturado_em, pontos: Number(c.pontos) || 0,
+    })),
+  };
+}
+
+function acaoPalSalvarConfig(d) {
+  const pts = Number(String(d.pal_pontos_palete).replace(',', '.'));
+  const valor = Number(String(d.pal_valor_ponto).replace(',', '.'));
+  if (!isFinite(pts) || pts <= 0 || pts > 1000) throw new ErroApp('DADOS_INVALIDOS', 'Pontos por palete: use um número maior que zero.');
+  if (!isFinite(valor) || valor < 0 || valor > 1e6) throw new ErroApp('DADOS_INVALIDOS', 'Valor do ponto inválido.');
+  return comTrava(() => {
+    gravarConfig('pal_pontos_palete', String(pts));
+    gravarConfig('pal_valor_ponto', String(valor));
+    return regraPaletes();
   });
 }
 

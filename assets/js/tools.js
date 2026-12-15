@@ -26,6 +26,7 @@ const CONF = 'tools/conferencia/';
 const IMPORTACOES = 'tools/importacoes/';
 const ACESSOS = 'tools/acessos/';
 const PATRIMONIO = 'tools/patrimonio/';
+const PALETES = 'tools/paletes/';
 
 export const MENU = [
   { grupo: 'Operação', itens: [
@@ -67,6 +68,13 @@ export const MENU = [
     { id: 'coletores', nome: 'Coletores', icone: 'coletor', link: PATRIMONIO, aba: 'coletores', perfis: ADMIN },
     { id: 'termos', nome: 'Termos de responsabilidade', icone: 'caneta', link: PATRIMONIO, aba: 'termos', perfis: ADMIN },
     { id: 'inventario', nome: 'Inventário de coletores', icone: 'lista', link: PATRIMONIO, aba: 'inventario', perfis: ADMIN },
+  ] },
+  { grupo: 'Paletes', itens: [
+    { id: 'pal-capturar', nome: 'Capturar paletes', icone: 'qr', link: PALETES, aba: 'capturar', perfis: ['admin', 'lider', 'carregador'] },
+    { id: 'pal-etiquetas', nome: 'Gerar etiquetas', icone: 'etiqueta', link: PALETES, aba: 'etiquetas', perfis: GESTAO },
+    { id: 'pal-sequencias', nome: 'Sequências de etiquetas', icone: 'lista', link: PALETES, aba: 'sequencias', perfis: GESTAO },
+    { id: 'pal-pontos', nome: 'Pontuação dos operadores', icone: 'grafico', link: PALETES, aba: 'pontos', perfis: GESTAO },
+    { id: 'pal-config', nome: 'Configuração dos pontos', icone: 'engrenagem', link: PALETES, aba: 'config', perfis: ADMIN },
   ] },
   { grupo: 'Dados', itens: [
     { id: 'importacoes', nome: 'Importações', icone: 'upload', link: IMPORTACOES, aba: 'importar', perfis: ADMIN },

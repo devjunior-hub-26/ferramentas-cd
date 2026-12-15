@@ -27,6 +27,7 @@ const caminhos = {
   download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v4h16v-4"/>',
   coletor: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M9 5h6v6H9zM10 14h.01M14 14h.01M10 17h.01M14 17h.01M12 2V1"/>',
   caneta: '<path d="M16 3l5 5L9 20l-6 1 1-6z"/><path d="M14 5l5 5M3 21c3-1 5-1 7 0s4 1 6 0"/>',
+  etiqueta: '<path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   barras: '<path d="M3 5v14M6 5v14M10 5v14M13 5v14M17 5v14M21 5v14"/>',
   teclado: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   lanterna: '<path d="M7 2h10v5l-3 4v11h-4V11L7 7z"/>',
